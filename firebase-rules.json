@@ -1,0 +1,11 @@
+{
+  "rules": {
+    "picpe": {
+      ".read": "auth != null && auth.token.email === 'docente@picpe-unicesmag.app'",
+      "$id": {
+        ".write": "!data.exists() && newData.exists()",
+        ".validate": "newData.hasChildren(['id','nombre','codigo','correo','periodo','answers']) && newData.child('id').val() === $id && newData.child('nombre').isString() && newData.child('nombre').val().length <= 120 && newData.child('codigo').isString() && newData.child('codigo').val().length <= 40 && newData.child('correo').isString() && newData.child('correo').val().length <= 120"
+      }
+    }
+  }
+}

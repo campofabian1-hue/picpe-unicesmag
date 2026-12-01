@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>PICPE - Recuperacion de Datos</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#F5F5F5;color:#1C1C1C}
+.header{background:#0C3D6E;color:#fff;padding:18px 28px;display:flex;align-items:center;justify-content:space-between}
+.header h1{font-size:18px;font-weight:700}
+.header p{font-size:12px;opacity:.7;margin-top:3px}
+.wrap{max-width:1200px;margin:0 auto;padding:24px 20px}
+.card{background:#fff;border:1px solid #DDE3EC;border-radius:10px;padding:24px;margin-bottom:20px}
+.status{display:flex;align-items:center;gap:12px;padding:14px 18px;border-radius:8px;font-weight:600;font-size:14px;margin-bottom:20px}
+.ok{background:#E6F5ED;color:#1A7A4A;border:1px solid #a3d9b8}
+.error{background:#FDECEA;color:#8B1A12;border:1px solid #f5c2c2}
+.loading{background:#E3EFF9;color:#1A5FA0;border:1px solid #b3cfe8}
+.warn{background:#FFF3E0;color:#A05A00;border:1px solid #f0c080}
+.btn{border:none;border-radius:7px;padding:10px 20px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;transition:.15s}
+.btn-blue{background:#1A5FA0;color:#fff}.btn-blue:hover{background:#2176C7}
+.btn-green{background:#1A7A4A;color:#fff}.btn-green:hover{background:#155c38}
+.btn-gray{background:#F5F5F5;color:#5C5C5C;border:1.5px solid #DDE3EC}
+.btn:disabled{background:#C8C8C8;cursor:not-allowed;color:#888}
+.btn-row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{background:#0C3D6E;color:#fff;padding:9px 12px;text-align:left;white-space:nowrap;font-size:11px;letter-spacing:.4px}
+th.c,td.c{text-align:center}
+td{padding:9px 11px;border-bottom:1px solid #EDF0F5}
+tr:nth-child(even) td{background:#FAFBFC}
+tr:hover td{background:#E3EFF9}
+.badge{font-size:10px;font-weight:600;padding:3px 8px;border-radius:10px;white-space:nowrap;display:inline-block}
+.counter{font-size:28px;font-weight:700;color:#1A5FA0;font-family:Georgia,serif}
+.counter-lbl{font-size:11px;color:#5C5C5C;text-transform:uppercase;letter-spacing:.5px;margin-top:4px}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}
+.stat-box{background:#fff;border:1px solid #DDE3EC;border-radius:8px;padding:14px 16px}
+.log{background:#1C1C1C;color:#00ff88;border-radius:8px;padding:14px;font-family:monospace;font-size:12px;max-height:200px;overflow-y:auto;margin-bottom:16px}
+.sec-title{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:#0C3D6E;margin-bottom:14px;padding-bottom:8px;border-bottom:2px solid #E3EFF9}
+.nota{background:#FFF3E0;border-left:4px solid #A05A00;border-radius:0 7px 7px 0;padding:12px 16px;font-size:13px;color:#7D4E00;line-height:1.7}
+.rules-box{background:#1C1C1C;color:#00ff88;border-radius:7px;padding:14px;font-family:monospace;font-size:13px;margin:10px 0}
+@media(max-width:600px){.g4{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<div class="header">
+  <div>
+    <h1>PICPE - Herramienta de Recuperacion de Datos</h1>
+    <p>Universidad CESMAG - Mg. Fabian Alexander Campo Insuasty - facampo@unicesmag.edu.co</p>
+  </div>
+  <div style="font-size:11px;opacity:.6;text-align:right">unicesmag-picpe<br>Firebase RTDB</div>
+</div>
+<div class="wrap">
+  <div id="status-box" class="status loading">Conectando a Firebase...</div>
+  <div class="card">
+    <div class="sec-title">Acciones de recuperacion</div>
+    <div class="btn-row">
+      <button class="btn btn-blue" onclick="cargarDatos()" id="btn-cargar">Cargar todos los datos de Firebase</button>
+      <button class="btn btn-green" onclick="exportarCSV()" id="btn-csv" disabled>Exportar CSV</button>
+      <button class="btn btn-green" onclick="exportarJSON()" id="btn-json" disabled>Exportar JSON (respaldo)</button>
+      <button class="btn btn-gray" onclick="limpiarLog()">Limpiar log</button>
+    </div>
+    <div id="log" class="log"></div>
+  </div>
+  <div class="g4" id="stats-grid" style="display:none">
+    <div class="stat-box"><div class="counter" id="cnt-total">0</div><div class="counter-lbl">Total registros</div></div>
+    <div class="stat-box"><div class="counter" id="cnt-firebase" style="color:#1A7A4A">0</div><div class="counter-lbl">En Firebase</div></div>
+    <div class="stat-box"><div class="counter" id="cnt-local" style="color:#A05A00">0</div><div class="counter-lbl">Solo local</div></div>
+    <div class="stat-box"><div class="counter" id="cnt-flags" style="color:#C0392B">0</div><div class="counter-lbl">Banderas rojas</div></div>
+  </div>
+  <div class="card" id="table-card" style="display:none">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+      <div class="sec-title" style="margin:0">Registros recuperados</div>
+      <input id="buscar" placeholder="Buscar nombre o codigo..." style="border:1.5px solid #DDE3EC;border-radius:7px;padding:7px 12px;font-size:13px;outline:none;width:250px" oninput="filtrarTabla()"/>
+    </div>
+    <div style="overflow-x:auto">
+      <table>
+        <thead><tr>
+          <th class="c">#</th><th>Nombre</th><th class="c">Codigo</th><th>Correo</th>
+          <th class="c">Periodo</th><th class="c">Fecha</th><th class="c">Hora</th>
+          <th class="c">S1</th><th class="c">S2</th><th class="c">S3</th><th class="c">S4</th><th class="c">S5</th>
+          <th class="c">Total</th><th class="c">Rango</th><th class="c">&#9873;</th><th class="c">Origen</th>
+        </tr></thead>
+        <tbody id="tabla-body"></tbody>
+      </table>
+    </div>
+    <div id="tabla-footer" style="padding:10px;font-size:12px;color:#5C5C5C;border-top:1px solid #EDF0F5"></div>
+  </div>
+  <div class="card" id="card-permisos" style="display:none">
+    <div class="sec-title" style="color:#C0392B">Error de permisos en Firebase - Solucion</div>
+    <p style="font-size:13px;color:#5C5C5C;margin-bottom:14px;line-height:1.7">Firebase rechaza el acceso con <strong>PERMISSION_DENIED</strong>. Siga estos pasos:</p>
+    <ol style="font-size:13px;color:#5C5C5C;line-height:2;padding-left:20px;margin-bottom:14px">
+      <li>En Firebase Console, <strong>Authentication</strong>: habilite Correo/Contrasena y cree el usuario <code>docente@picpe-unicesmag.app</code> con la contrasena del panel docente.</li>
+      <li>Abra <a href="https://console.firebase.google.com/project/unicesmag-picpe/database/unicesmag-picpe-default-rtdb/rules" target="_blank" style="color:#1A5FA0;font-weight:600">Firebase Console - Reglas</a> y publique las reglas del archivo <code>firebase-rules.json</code> (en el repositorio).</li>
+      <li>Regrese aqui, presione <strong>Cargar todos los datos</strong> e ingrese la contrasena docente cuando se la pida.</li>
+    </ol>
+    <a href="https://console.firebase.google.com/project/unicesmag-picpe/database/unicesmag-picpe-default-rtdb/rules" target="_blank" class="btn btn-blue" style="display:inline-block;text-decoration:none;margin-top:10px">Abrir Firebase Console</a>
+  </div>
+  <div class="nota" id="nota-local" style="display:none">
+    <strong>Datos locales encontrados:</strong> Algunos registros marcados como "Local" existen solo en este navegador y no llegaron a Firebase (probablemente por el error de permisos). Exportelos en CSV para no perderlos.
+  </div>
+</div>
+<script>
+var firebaseConfig = {
+  apiKey: "AIzaSyBA3GbZaX8qftvsykde7pHXqKDjG2KCD0Q",
+  authDomain: "unicesmag-picpe.firebaseapp.com",
+  databaseURL: "https://unicesmag-picpe-default-rtdb.firebaseio.com",
+  projectId: "unicesmag-picpe",
+  storageBucket: "unicesmag-picpe.firebasestorage.app",
+  messagingSenderId: "153701366759",
+  appId: "1:153701366759:web:49470143b046d71cbedb42"
+};
+var db = null;
+var allData = [];
+var fbData = [];
+var localData = [];
+var SK = 'picpe_v4_2026';
+
+try {
+  firebase.initializeApp(firebaseConfig);
+  db = firebase.database();
+  setStatus('ok', 'Firebase inicializado. Presione "Cargar todos los datos".');
+  log('Firebase SDK listo.');
+  log('DB: unicesmag-picpe-default-rtdb.firebaseio.com');
+} catch(e) {
+  setStatus('error', 'Error Firebase: ' + e.message);
+  log('ERROR: ' + e.message);
+}
+
+function log(msg) {
+  var el = document.getElementById('log');
+  var ts = new Date().toLocaleTimeString('es-CO');
+  el.textContent = el.textContent + '[' + ts + '] ' + msg + '\n';
+  el.scrollTop = el.scrollHeight;
+}
+
+function limpiarLog() { document.getElementById('log').textContent = ''; }
+
+function setStatus(type, msg) {
+  var el = document.getElementById('status-box');
+  el.className = 'status ' + type;
+  el.textContent = msg;
+}
+
+function cargarDatos() {
+  setStatus('loading', 'Cargando datos desde Firebase...');
+  log('Leyendo /picpe de Firebase...');
+  document.getElementById('btn-cargar').disabled = true;
+  if (!db) { log('Firebase no inicializado.'); document.getElementById('btn-cargar').disabled = false; return; }
+
+  var pass = prompt('Contrasena docente para leer la base protegida (deje vacio si no aplica):');
+  var pre = Promise.resolve();
+  if (pass) {
+    pre = firebase.auth().signInWithEmailAndPassword('docente@picpe-unicesmag.app', pass)
+      .then(function(){ log('Sesion docente iniciada en Firebase.'); })
+      .catch(function(e){ log('No se pudo iniciar sesion docente: ' + (e.code || e.message)); });
+  }
+  pre.then(function(){ return db.ref('picpe').get(); }).then(function(snap) {
+    if (snap.exists() && snap.val()) {
+      var val = snap.val();
+      fbData = Object.values(val).filter(function(r){ return r && r.id; });
+      log('Firebase: ' + fbData.length + ' registros encontrados.');
+    } else {
+      fbData = [];
+      log('Firebase: sin registros en /picpe.');
+    }
+    leerLocalYMostrar();
+  }).catch(function(e) {
+    log('ERROR Firebase: ' + (e.code || e.message));
+    if ((e.code || e.message || '').indexOf('PERMISSION_DENIED') > -1) {
+      setStatus('error', 'Firebase: PERMISSION_DENIED - Ver instrucciones abajo.');
+      document.getElementById('card-permisos').style.display = 'block';
+    } else {
+      setStatus('error', 'Error: ' + (e.message || e.code));
+    }
+    fbData = [];
+    leerLocalYMostrar();
+  });
+}
+
+function leerLocalYMostrar() {
+  try {
+    localData = JSON.parse(localStorage.getItem(SK) || '[]');
+    log('localStorage: ' + localData.length + ' registros.');
+  } catch(e) { localData = []; log('localStorage error: ' + e.message); }
+
+  var fbIds = {};
+  fbData.forEach(function(r){ if(r && r.id) fbIds[r.id] = true; });
+  var soloLocal = localData.filter(function(r){ return r && r.id && !fbIds[r.id]; });
+
+  var tagged_fb = fbData.map(function(r){ return Object.assign({}, r, {_origen:'Firebase'}); });
+  var tagged_loc = soloLocal.map(function(r){ return Object.assign({}, r, {_origen:'Local'}); });
+  allData = tagged_fb.concat(tagged_loc);
+  allData.sort(function(a,b){ return (b.fecha||'').localeCompare(a.fecha||'') || (b.hora||'').localeCompare(a.hora||''); });
+
+  log('Total: ' + allData.length + ' registros (' + fbData.length + ' Firebase + ' + soloLocal.length + ' solo local).');
+
+  document.getElementById('cnt-total').textContent = allData.length;
+  document.getElementById('cnt-firebase').textContent = fbData.length;
+  document.getElementById('cnt-local').textContent = soloLocal.length;
+  document.getElementById('cnt-flags').textContent = allData.filter(function(r){ return r.flag; }).length;
+  document.getElementById('stats-grid').style.display = 'grid';
+
+  if (allData.length === 0) {
+    setStatus('warn', 'Sin registros en Firebase ni en localStorage. Si las reglas estan bloqueadas, siga las instrucciones abajo.');
+    document.getElementById('card-permisos').style.display = 'block';
+  } else {
+    setStatus('ok', 'Recuperados: ' + allData.length + ' registro(s) — ' + fbData.length + ' de Firebase + ' + soloLocal.length + ' locales.');
+    document.getElementById('table-card').style.display = 'block';
+    if (soloLocal.length > 0) document.getElementById('nota-local').style.display = 'block';
+    renderTabla(allData);
+    document.getElementById('btn-csv').disabled = false;
+    document.getElementById('btn-json').disabled = false;
+  }
+  document.getElementById('btn-cargar').disabled = false;
+}
+
+function renderTabla(data) {
+  var tbody = document.getElementById('tabla-body');
+  tbody.innerHTML = '';
+  data.forEach(function(r, i) {
+    var tc = r.total >= 70 ? '#1A7A4A' : r.total >= 55 ? '#A05A00' : '#C0392B';
+    var rb = r.rango || '';
+    var rbg = rb === 'Alto potencial' ? '#E6F5ED' : rb === 'Potencial adecuado' ? '#E3EFF9' : rb === 'En desarrollo' ? '#FFF3E0' : '#FDECEA';
+    var rfc = rb === 'Alto potencial' ? '#1A7A4A' : rb === 'Potencial adecuado' ? '#1A5FA0' : rb === 'En desarrollo' ? '#A05A00' : '#8B1A12';
+    var obg = r._origen === 'Firebase' ? '#E6F5ED' : '#FFF3E0';
+    var ofc = r._origen === 'Firebase' ? '#1A7A4A' : '#A05A00';
+    var tr = document.createElement('tr');
+    tr.innerHTML = '<td class="c" style="font-weight:700;color:#1A5FA0">' + (i+1) + '</td>'
+      + '<td style="font-weight:500;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(r.nombre||'') + '</td>'
+      + '<td class="c" style="font-size:12px;color:#5C5C5C">' + esc(r.codigo||'') + '</td>'
+      + '<td style="font-size:12px;color:#5C5C5C;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(r.correo||'') + '</td>'
+      + '<td class="c"><span style="background:#E3EFF9;color:#0C3D6E;font-size:10px;font-weight:700;padding:2px 8px;border-radius:10px">' + esc(r.periodo||'') + '</span></td>'
+      + '<td class="c" style="font-size:12px;color:#5C5C5C;white-space:nowrap">' + esc(r.fecha||'') + '</td>'
+      + '<td class="c" style="font-size:12px;color:#5C5C5C">' + esc(r.hora||'') + '</td>'
+      + '<td class="c">' + (r.s1!==undefined?r.s1:'') + '</td>'
+      + '<td class="c">' + (r.s2!==undefined?r.s2:'') + '</td>'
+      + '<td class="c">' + (r.s3!==undefined?r.s3:'') + '</td>'
+      + '<td class="c">' + (r.s4!==undefined?r.s4:'') + '</td>'
+      + '<td class="c">' + (r.s5!==undefined?r.s5:'') + '</td>'
+      + '<td class="c" style="font-weight:700;color:' + tc + ';font-size:15px">' + (r.total!==undefined?r.total:'') + '</td>'
+      + '<td class="c"><span class="badge" style="background:' + rbg + ';color:' + rfc + '">' + esc(rb) + '</span></td>'
+      + '<td class="c" style="color:' + (r.flag?'#C0392B':'#ccc') + ';font-size:14px">' + (r.flag?'&#9873;':'') + '</td>'
+      + '<td class="c"><span class="badge" style="background:' + obg + ';color:' + ofc + '">' + (r._origen||'') + '</span></td>';
+    tbody.appendChild(tr);
+  });
+  document.getElementById('tabla-footer').textContent = data.length + ' registro(s) mostrados.';
+}
+
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+function filtrarTabla() {
+  var q = document.getElementById('buscar').value.toLowerCase();
+  var f = q ? allData.filter(function(r){ return (r.nombre||'').toLowerCase().indexOf(q)>-1||(r.codigo||'').toLowerCase().indexOf(q)>-1||(r.correo||'').toLowerCase().indexOf(q)>-1; }) : allData;
+  renderTabla(f);
+}
+
+function exportarCSV() {
+  if (!allData.length) { alert('Sin datos.'); return; }
+  log('Generando CSV (' + allData.length + ' registros)...');
+  var h = ['N','Nombre','Codigo','Correo','Periodo','Fecha','Hora','S1','S2','S3','S4','S5','Total','Rango','Bandera','Origen'];
+  var rows = allData.map(function(r,i){
+    return [i+1,r.nombre||'',r.codigo||'',r.correo||'',r.periodo||'',r.fecha||'',r.hora||'',
+      r.s1!==undefined?r.s1:'',r.s2!==undefined?r.s2:'',r.s3!==undefined?r.s3:'',
+      r.s4!==undefined?r.s4:'',r.s5!==undefined?r.s5:'',r.total!==undefined?r.total:'',
+      r.rango||'',r.flag?'SI':'No',r._origen||''];
+  });
+  var lines = [h].concat(rows).map(function(row){
+    return row.map(function(v){ return '"'+String(v).replace(/"/g,'""')+'"'; }).join(',');
+  });
+  var csv = lines.join('\r\n');
+  var blob = new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8;'});
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'PICPE_Recuperacion_' + new Date().toISOString().slice(0,10) + '.csv';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  log('CSV descargado con ' + allData.length + ' registros.');
+}
+
+function exportarJSON() {
+  if (!allData.length) { alert('Sin datos.'); return; }
+  var clean = allData.map(function(r){ var c=Object.assign({},r); delete c._origen; return c; });
+  var blob = new Blob([JSON.stringify(clean,null,2)],{type:'application/json;charset=utf-8;'});
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'PICPE_Backup_' + new Date().toISOString().slice(0,10) + '.json';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  log('JSON descargado con ' + clean.length + ' registros.');
+}
+
+window.onload = function(){
+  log('Herramienta lista. Presione "Cargar todos los datos de Firebase".');
+  log('La herramienta lee Firebase + localStorage de este navegador.');
+};
+</script>
+</body>
+</html>

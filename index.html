@@ -39,7 +39,7 @@ h1,h2,h3{font-family:'Playfair Display',serif}
 .form-group{margin-bottom:18px}
 .form-label{display:block;font-size:13px;font-weight:600;color:var(--text);margin-bottom:6px}
 .form-req{color:var(--red)}
-.form-input{width:100%;border:1.5px solid var(--border);border-radius:7px;padding:11px 14px;font-size:14px;font-family:'Source Sans 3',sans-serif;color:var(--text);transition:.15s;background:#fff}
+.form-input{width:100%;border:1.5px solid var(--border);border-radius:7px;padding:11px 14px;font-size:16px;font-family:'Source Sans 3',sans-serif;color:var(--text);transition:.15s;background:#fff}
 .form-input:focus{border-color:var(--blue);outline:none;box-shadow:0 0 0 3px rgba(26,95,160,.1)}
 .sec-hdr{border-radius:var(--radius) var(--radius) 0 0;padding:18px 26px;color:#fff}
 .sec-instr{padding:11px 26px;font-size:13px;font-style:italic;border-left:4px solid transparent}
@@ -115,6 +115,7 @@ h1,h2,h3{font-family:'Playfair Display',serif}
 <!-- Firebase SDK -->
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 </head>
 <body>
 <div class="topbar">
@@ -156,7 +157,7 @@ h1,h2,h3{font-family:'Playfair Display',serif}
 <div id="sc-test" class="screen">
   <div class="wrap">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
-      <button class="btn-ghost" onclick="goHome()">Inicio</button>
+      <button class="btn-ghost" onclick="confirmHome()">Inicio</button>
       <span id="step-lbl" style="font-size:12px;color:var(--muted);font-weight:600"></span>
       <span id="timer-display" style="font-size:12px;font-weight:700;color:var(--muted)"></span>
     </div>
@@ -173,6 +174,7 @@ h1,h2,h3{font-family:'Playfair Display',serif}
     <div style="background:var(--blue-t);border:1px solid var(--border-m);border-radius:8px;padding:16px 24px;max-width:460px;margin:0 auto 28px;text-align:left;font-size:13px;color:var(--blue-d);line-height:1.7">
       <strong>Que sigue?</strong><br>El coordinador analizara tu desempeno en cada seccion y te compartira por correo una retroalimentacion personalizada con tus fortalezas, areas de mejora y recomendaciones para tu practica empresarial.
     </div>
+    <div id="fb-confirm-note" style="font-size:12px;color:#1A5FA0;margin-bottom:16px;font-family:'Source Sans 3',sans-serif"></div>
     <button class="btn btn-blue" onclick="goHome()">Volver al inicio</button>
   </div>
 </div>
@@ -203,6 +205,7 @@ h1,h2,h3{font-family:'Playfair Display',serif}
         <p style="font-size:12px;color:var(--muted)">Uso exclusivo del coordinador - Universidad CESMAG</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button onclick="diagnosticoFirebase()" style="background:#FFF3E0;color:#A05A00;border:1.5px solid #f0c080;border-radius:7px;padding:9px 14px;font-size:12px;cursor:pointer;font-family:'Source Sans 3',sans-serif;font-weight:600">Diagnostico Firebase</button>
         <select id="periodo-filter" style="border:1.5px solid var(--border);border-radius:7px;padding:8px 12px;font-size:13px;font-family:'Source Sans 3',sans-serif;background:#fff" onchange="renderResults()">
           <option value="">Todos los periodos</option>
           <option>2026-1</option><option>2026-2</option>
@@ -210,6 +213,7 @@ h1,h2,h3{font-family:'Playfair Display',serif}
           <option>2028-1</option><option>2028-2</option>
         </select>
         <button class="btn btn-blue" style="font-size:12px;padding:9px 16px" onclick="exportCSV()">Exportar CSV</button>
+        <button onclick="forzarSincronizacion()" style="background:#E3EFF9;color:#1A5FA0;border:1.5px solid #b3cfe8;border-radius:7px;padding:9px 14px;font-size:12px;cursor:pointer;font-family:'Source Sans 3',sans-serif;font-weight:600" title="Recargar datos desde Firebase y localStorage">Sincronizar</button>
         <button style="background:#fff;color:var(--red);border:1.5px solid var(--red);border-radius:7px;padding:9px 14px;font-size:12px;cursor:pointer;font-family:'Source Sans 3',sans-serif" onclick="clearData()">Limpiar datos</button>
       </div>
     </div>
@@ -267,6 +271,54 @@ function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').
 
 // ── Caché en memoria de registros mergeados (Firebase + local) ────────────
 var cachedData=[];
+var fbPermError=false;
+var cloudState='unknown', cloudCount=null;
+function cleanStr(s,n){return String(s==null?'':s).slice(0,n);}
+function rangoFor(t){
+  if(t>=85)return{rango:'Alto potencial',rb:'#E6F5ED',rt:'#1A7A4A'};
+  if(t>=70)return{rango:'Potencial adecuado',rb:'#E3EFF9',rt:'#1A5FA0'};
+  if(t>=55)return{rango:'En desarrollo',rb:'#FFF3E0',rt:'#A05A00'};
+  if(t>=40)return{rango:'Potencial bajo',rb:'#FCE4D6',rt:'#8B3A00'};
+  return{rango:'Alerta critica',rb:'#FDECEA',rt:'#C0392B'};
+}
+// Normaliza y sanea un registro (nube o local): lista blanca de campos, sin HTML en estilos
+function normRec(r){
+  if(!r||typeof r!=='object')return null;
+  var id=String(r.id||'').replace(/[^A-Za-z0-9_\-]/g,'').slice(0,60);
+  var nombre=cleanStr(r.nombre,120);
+  if(!id||!nombre)return null;
+  var ans={};
+  if(r.answers&&typeof r.answers==='object'){
+    Object.keys(r.answers).forEach(function(k){
+      if(/^s[1-5]_\d{1,2}$/.test(k)){var v=Number(r.answers[k]);if(isFinite(v))ans[k]=v;}
+    });
+  }
+  var o={id:id,fecha:cleanStr(r.fecha,20),hora:cleanStr(r.hora,10),ts:Number(r.ts)||0,nombre:nombre,
+    codigo:cleanStr(r.codigo,40),correo:cleanStr(r.correo,120),periodo:cleanStr(r.periodo,10),answers:ans,synced:r.synced===true};
+  if(Object.keys(ans).length>0){
+    var sc=calcScore(ans);
+    ['s1','s2','s3','s4','s5','total','rango','rb','rt','flag'].forEach(function(k){o[k]=sc[k];});
+  }else{
+    ['s1','s2','s3','s4','s5','total'].forEach(function(k){o[k]=Number(r[k])||0;});
+    var rg=rangoFor(o.total);o.rango=rg.rango;o.rb=rg.rb;o.rt=rg.rt;o.flag=r.flag===true;
+  }
+  return o;
+}
+function showBanner(html){
+  var scr=document.getElementById('sc-results');if(!scr)return;
+  var b=document.getElementById('fb-banner');
+  if(!html){if(b)b.style.display='none';return;}
+  if(!b){b=document.createElement('div');b.id='fb-banner';scr.insertBefore(b,scr.firstChild);}
+  b.style.cssText='display:block;background:#FDECEA;border-left:4px solid #C0392B;padding:12px 18px;margin:0;font-size:13px;color:#8B1A12;line-height:1.6';
+  b.innerHTML=html;
+}
+function markSynced(id){
+  try{
+    var arr=JSON.parse(localStorage.getItem(SK)||'[]');
+    arr.forEach(function(r){if(r&&r.id===id)r.synced=true;});
+    localStorage.setItem(SK,JSON.stringify(arr));
+  }catch(e){}
+}
 
 // ═══════════════════════════════════════════════════════════════════════════
 // FIREBASE CONFIG
@@ -282,37 +334,73 @@ const firebaseConfig = {
 };
 
 // ── Firebase init (no crashea si aun no esta configurado) ─────────────────
-var db = null;
+var db = null, fbAuth = null;
 var fbReady = false;
+var TEACHER_EMAIL = 'docente@picpe-unicesmag.app';
+var authState = 'none'; // none | ok | fail
 try {
   if (!firebaseConfig.apiKey.includes('PEGA_AQUI')) {
     firebase.initializeApp(firebaseConfig);
     db = firebase.database();
     fbReady = true;
+    try { fbAuth = firebase.auth(); } catch(e2) { console.warn('Auth no disponible:', e2); }
   }
 } catch(e) { console.warn('Firebase no configurado:', e); }
 
 // ── Guarda un registro en Firebase Realtime Database ─────────────────────
-function fbSave(record) {
-  if (!fbReady || !db) return;
-  // Usamos el id del registro como clave para evitar duplicados
-  db.ref('picpe/' + record.id).set(record)
-    .catch(function(e){ console.warn('Firebase save error:', e); });
+function fbSave(record, onState) {
+  onState=onState||function(){};
+  if (!fbReady || !db) { updateFbStatus(); onState('error'); return; }
+  var done=false;
+  var copy=JSON.parse(JSON.stringify(record));delete copy.synced;
+  var timer=setTimeout(function(){ if(!done){ onState('pending'); } }, 10000);
+  db.ref('picpe/' + record.id).set(copy)
+    .then(function() {
+      done=true;clearTimeout(timer);
+      cloudState='ok';markSynced(record.id);updateFbStatus();onState('ok');
+    })
+    .catch(function(e) {
+      done=true;clearTimeout(timer);
+      console.warn('Firebase save error:', e);
+      cloudState=((e&&e.code)==='PERMISSION_DENIED'||String(e&&e.message).indexOf('PERMISSION_DENIED')>-1)?'denied':'error';
+      updateFbStatus();onState('error');
+    });
 }
+
+// Reintenta enviar a la nube los registros locales aún no confirmados
+function resyncPending(){
+  if(!fbReady||!db)return;
+  var arr;try{arr=JSON.parse(localStorage.getItem(SK)||'[]');}catch(e){return;}
+  arr.filter(function(r){return r&&r.id&&r.nombre&&r.synced!==true;}).forEach(function(r){
+    var copy=JSON.parse(JSON.stringify(r));delete copy.synced;
+    db.ref('picpe/'+r.id).set(copy).then(function(){markSynced(r.id);}).catch(function(){});
+  });
+}
+try{
+  if(fbReady&&db){
+    db.ref('.info/connected').on('value',function(s){if(s.val()===true)resyncPending();});
+  }
+}catch(e){}
 
 // ── Lee todos los registros de Firebase (async, con callback) ─────────────
 function fbGetAll(callback) {
   if (!fbReady || !db) { callback(null); return; }
+  var finished=false;
+  function finish(v){ if(finished)return; finished=true; callback(v); }
+  var to=setTimeout(function(){ cloudState='error'; fbPermError=false; finish(null); }, 8000);
   db.ref('picpe').get().then(function(snap) {
-    if (snap.exists()) {
-      var records = Object.values(snap.val());
-      callback(records);
-    } else {
-      callback([]);
-    }
+    clearTimeout(to);
+    fbPermError=false;cloudState='ok';
+    var val=snap.exists()?snap.val():null;
+    var records=(val?Object.values(val):[]).map(normRec).filter(function(r){return r;});
+    records.forEach(function(r){r.synced=true;});
+    finish(records);
   }).catch(function(e) {
-    console.warn('Firebase read error:', e);
-    callback(null);
+    clearTimeout(to);
+    console.warn('Firebase read error:', e.code || e.message);
+    fbPermError = ((e&&e.code) === 'PERMISSION_DENIED') || (e&&e.message&&e.message.indexOf('PERMISSION_DENIED') > -1) ? true : false;
+    cloudState = fbPermError ? 'denied' : 'error';
+    finish(null);
   });
 }
 
@@ -328,17 +416,14 @@ function fbClearAll(callback) {
 function updateFbStatus() {
   var el = document.getElementById('fb-status-badge');
   if (!el) return;
-  if (fbReady) {
-    el.textContent = '● Nube activa';
-    el.style.color = '#1A7A4A';
-    el.style.background = '#E6F5ED';
-    el.style.border = '1px solid #a3d9b8';
-  } else {
-    el.textContent = '● Solo local';
-    el.style.color = '#A05A00';
-    el.style.background = '#FFF3E0';
-    el.style.border = '1px solid #f0c080';
-  }
+  var st=[['● Solo local','#A05A00','#FFF3E0','#f0c080']];
+  var txt,c,bg,bd;
+  if (!fbReady) { txt='● Solo local';c='#A05A00';bg='#FFF3E0';bd='#f0c080'; }
+  else if (cloudState==='ok') { txt='● Nube activa'+(cloudCount!=null?' ('+cloudCount+' registros)':'');c='#1A7A4A';bg='#E6F5ED';bd='#a3d9b8'; }
+  else if (cloudState==='denied') { txt='⚠ Nube sin permisos';c='#8B1A12';bg='#FDECEA';bd='#f5c2c2'; }
+  else if (cloudState==='error') { txt='⚠ Nube sin respuesta';c='#8B1A12';bg='#FDECEA';bd='#f5c2c2'; }
+  else { txt='● Conectando...';c='#1A5FA0';bg='#E3EFF9';bd='#b3cfe8'; }
+  el.textContent=txt;el.style.color=c;el.style.background=bg;el.style.border='1px solid '+bd;
 }
 const SCALE=['Nunca','Pocas veces','A veces','Frecuentemente','Siempre'];
 const LTR=['A','B','C','D'];
@@ -398,7 +483,7 @@ const SECS=[
     {q:'VENTAS es a INGRESOS como COSTOS es a ___',opts:['Ganancias','Egresos','Presupuesto','Inventario'],ans:1,fb:'Las ventas generan ingresos; los costos generan egresos.'},
     {q:'Serie de letras: B, E, H, K, ___',opts:['M','N','L','O'],ans:1,fb:'Patron: +3 posiciones en el alfabeto.'},
     {q:'4 departamentos x 3 coordinadores x 5 asistentes = total de asistentes?',opts:['40','50','60','80'],ans:2,fb:'4x3x5=60.'},
-    {q:'Todos los lideres son empleados y algunos empleados son practicantes. Que es necesariamente cierto?',opts:['Todos los practicantes son lideres','Algunos lideres pueden ser practicantes','Ningun practicante es empleado','Todos los empleados son lideres'],ans:1,fb:'Por transitividad logica: es posible que algunos lideres sean practicantes, pero no necesariamente todos.'},
+    {q:'Todos los gerentes son profesionales y todos los profesionales son capacitados. Que es necesariamente cierto?',opts:['Todos los capacitados son gerentes','Todos los gerentes son capacitados','Ningun gerente es capacitado','Algunos capacitados no son profesionales'],ans:1,fb:'Por transitividad logica: si todos los gerentes son profesionales y todos los profesionales son capacitados, entonces todos los gerentes son capacitados. El inverso (todos los capacitados son gerentes) no se sigue.'},
     {q:'Cuadro 3x3 donde filas, columnas y diagonal suman 15. Centro = 5. Que ilustra?',opts:['Distribucion de Poisson','Cuadrado magico','Progresion geometrica','Matriz de covarianza'],ans:1,fb:'Un cuadrado magico: todas las sumas dan el mismo resultado.'},
     {q:'$1.200.000 en enero, crece 10% mensual. Cuanto en marzo?',opts:['$1.320.000','$1.440.000','$1.452.000','$1.464.000'],ans:2,fb:'Enero: $1.200.000 - Febrero: x1.10=$1.320.000 - Marzo: x1.10=$1.452.000.'},
     {q:'Estrategia es a empresa como _____ es a individuo.',opts:['Meta','Plan de vida','Habito','Habilidad'],ans:1,fb:'La estrategia define el rumbo de la empresa; el plan de vida cumple la misma funcion para el individuo.'}
@@ -408,10 +493,10 @@ const SECS=[
    qs:[
     {q:'80 paginas en 2 dias de 6 horas utiles. Paginas por hora?',opts:['5 pag/h','6.67 pag/h','8 pag/h','10 pag/h'],ans:1,fb:'80 dividido 12 horas = 6.67 paginas por hora.'},
     {q:'La productividad no depende solo del talento; la coordinacion y comunicacion determinan los resultados. Idea principal:',opts:['El talento no sirve','Los resultados dependen mas de coordinacion y comunicacion que del talento','La claridad de roles es el unico factor','Un equipo productivo no necesita talento'],ans:1,fb:'La idea central es que los factores relacionales pesan mas que el talento individual.'},
-    {q:'Sinonimo de eficiente en contexto organizacional:',opts:['Eficaz','Optimo','Productivo','Rapido'],ans:2,fb:'Eficiente = obtener resultados con el menor uso posible de recursos, equivalente a productivo.'},
+    {q:'Sinonimo de mitigar en la gestion de riesgos de una empresa:',opts:['Agravar','Ignorar','Reducir','Postergar'],ans:2,fb:'Mitigar significa reducir la probabilidad o la gravedad de un riesgo.'},
     {q:'Proyecto de $4.500.000. El 60% esta aprobado. Cuanto falta?',opts:['$1.500.000','$1.800.000','$2.700.000','$2.000.000'],ans:1,fb:'$4.500.000 x 40% = $1.800.000.'},
     {q:'Cual tiene significado diferente? Informe, Reporte, Memorando, Circular, Diagnostico.',opts:['Informe','Memorando','Diagnostico','Circular'],ans:2,fb:'Los demas son tipos de documentos de comunicacion organizacional. Diagnostico es un proceso de analisis.'},
-    {q:'Pedidos despachados el jueves (plazo: antes del viernes). Segun la premisa del gerente, conclusion:',opts:['Clientes satisfechos definitivamente','Clientes no satisfechos','Segun la premisa, clientes satisfechos','No se puede concluir nada'],ans:2,fb:'Si P implica Q y P se cumple, entonces Q. Razonamiento modus ponens.'},
+    {q:'Un gerente afirma: Si todos los pedidos se despachan antes del viernes, los clientes estaran satisfechos. Los pedidos se despacharon el jueves. Que se puede concluir con certeza?',opts:['El pedido no se despacho a tiempo','Los clientes quedan insatisfechos','Segun la premisa, los clientes estaran satisfechos','Nada puede concluirse sobre los clientes'],ans:2,fb:'Si P implica Q y P se cumple, entonces Q. Razonamiento modus ponens.'},
     {q:'Ventas: ene $8M, feb $10M, mar $9M, abr $12M. Promedio mensual:',opts:['$9.5M','$9.75M','$10M','$9.25M'],ans:1,fb:'Suma dividida 4 = $39M / 4 = $9.75M.'},
     {q:'Error logico en: Competidor redujo precios y aumento ventas; entonces nosotros tambien:',opts:['No hay error','Generalizacion apresurada: otras variables pueden explicarlo','Confusion causa-efecto inverso','Error de calculo'],ans:1,fb:'Post hoc ergo propter hoc: asumir causalidad por correlacion.'},
     {q:'Apertura mas adecuada para informar retraso de 2 dias:',opts:['Estimado cliente, lamentamos el retraso de dos dias.','Hola, el pedido se atraso.','Senor cliente: aviso del problema con su pedido.','Buenos dias. Le informamos que el pedido llegara el [fecha]. Le ofrecemos disculpas y atencion prioritaria.'],ans:3,fb:'La opcion D combina saludo formal, explicacion, disculpa y compromiso de solucion.'},
@@ -461,16 +546,19 @@ const SECS=[
 var step=0, info={nombre:'',codigo:'',correo:'',periodo:''}, answers={}, sortDir='desc', activeTab='dash';
 
 // ── TIMER ─────────────────────────────────────────────────────────────────
-var timerInterval=null, timerSeconds=0;
+var timerInterval=null, timerSeconds=0, deadlineTs=0, testActive=false;
+function tickTimer(){
+  timerSeconds=Math.max(0,Math.round((deadlineTs-Date.now())/1000));
+  updateTimerDisplay();
+  if(timerSeconds<=0){clearTimerInterval();submitTest(true);}
+}
 function startTimer(){
   clearTimerInterval();
-  timerSeconds=90*60;
-  timerInterval=setInterval(function(){
-    timerSeconds--;
-    updateTimerDisplay();
-    if(timerSeconds<=0){clearTimerInterval();submitTest();}
-  },1000);
+  if(!deadlineTs)deadlineTs=Date.now()+90*60*1000;
+  tickTimer();
+  if(timerSeconds>0)timerInterval=setInterval(tickTimer,1000);
 }
+document.addEventListener('visibilitychange',function(){if(deadlineTs&&timerInterval)tickTimer();});
 function clearTimerInterval(){if(timerInterval){clearInterval(timerInterval);timerInterval=null;}}
 function updateTimerDisplay(){
   var el=document.getElementById('timer-display');
@@ -483,7 +571,7 @@ function updateTimerDisplay(){
 // ── SCORE ──────────────────────────────────────────────────────────────────
 function calcScore(ans){
   var s1r=0;
-  for(var i=0;i<10;i++){var v=ans['s1_'+i]||0;s1r+=i===2?6-v:v;}
+  for(var i=0;i<10;i++){var v=ans['s1_'+i]||0;s1r+=v?(i===2?6-v:v):0;}
   var s1=parseFloat(((s1r/50)*15).toFixed(2));
   var s2c=0,s3c=0,s4c=0,s5c=0;
   SECS[1].qs.forEach(function(q,i){if(ans['s2_'+i]===q.ans)s2c++;});
@@ -508,10 +596,17 @@ function showScreen(id){
   document.getElementById(id).classList.add('active');
   window.scrollTo(0,0);
 }
-function goHome(){clearTimerInterval();showScreen('sc-home');}
+function goHome(){clearTimerInterval();testActive=false;try{if(fbAuth&&fbAuth.currentUser)fbAuth.signOut();}catch(e){}authState='none';showBanner(null);showScreen('sc-home');}
+function confirmHome(){
+  if(testActive&&document.getElementById('sc-test').classList.contains('active')&&step>0){
+    if(!confirm('Si vuelve al inicio perdera las respuestas de esta prueba. ¿Desea salir?'))return;
+  }
+  goHome();
+}
+window.addEventListener('beforeunload',function(e){if(testActive){e.preventDefault();e.returnValue='';}});
 
 function startTest(){
-  step=0;answers={};info={nombre:'',codigo:'',correo:'',periodo:''};
+  deadlineTs=0;testActive=true;step=0;answers={};info={nombre:'',codigo:'',correo:'',periodo:''};
   showScreen('sc-test');renderStep();
 }
 
@@ -533,10 +628,19 @@ async function doLogin(){
   var pi=document.getElementById('pwd-input');
   var pe=document.getElementById('pwd-err');
   if(!pi)return;
+  if(!(window.crypto&&crypto.subtle)){
+    if(pe){pe.textContent='Abra esta pagina por https:// para ingresar.';pe.style.display='block';}
+    return;
+  }
   try{
     var buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(pi.value));
     var hash=[...new Uint8Array(buf)].map(function(x){return x.toString(16).padStart(2,'0');}).join('');
     if(hash===PWD_HASH){
+      authState='none';
+      if(fbReady&&fbAuth){
+        try{ await fbAuth.signInWithEmailAndPassword(TEACHER_EMAIL,pi.value); authState='ok'; }
+        catch(ae){ authState='fail'; console.warn('Auth docente:',ae&&ae.code); }
+      }
       showScreen('sc-results');
       renderResults();
     }else{
@@ -567,11 +671,11 @@ function renderInfoStep(){
     +'<h2 style="font-size:18px;color:var(--blue-d);margin-bottom:6px">Datos de identificacion</h2>'
     +'<p style="font-size:13px;color:var(--muted);margin-bottom:24px">Complete todos los campos antes de iniciar la prueba.</p>'
     +'<div class="form-group"><label class="form-label">Apellidos y nombres completos <span class="form-req">*</span></label>'
-    +'<input class="form-input" id="f-nom" type="text" placeholder="Ej: Garcia Lopez, Maria Fernanda" value="'+info.nombre+'" oninput="info.nombre=this.value;checkInfoBtn()"/></div>'
+    +'<input class="form-input" id="f-nom" type="text" placeholder="Ej: Garcia Lopez, Maria Fernanda" value="'+esc(info.nombre)+'" oninput="info.nombre=this.value;checkInfoBtn()"/></div>'
     +'<div class="form-group"><label class="form-label">Codigo estudiantil <span class="form-req">*</span></label>'
-    +'<input class="form-input" id="f-cod" type="text" placeholder="Ej: AE20210001" value="'+info.codigo+'" oninput="info.codigo=this.value;checkInfoBtn()"/></div>'
+    +'<input class="form-input" id="f-cod" type="text" placeholder="Ej: AE20210001" value="'+esc(info.codigo)+'" oninput="info.codigo=this.value;checkInfoBtn()"/></div>'
     +'<div class="form-group"><label class="form-label">Correo electronico institucional <span class="form-req">*</span></label>'
-    +'<input class="form-input" id="f-cor" type="email" placeholder="Ej: mfgarcia@unicesmag.edu.co" value="'+info.correo+'" oninput="info.correo=this.value;checkInfoBtn()"/></div>'
+    +'<input class="form-input" id="f-cor" type="email" placeholder="Ej: mfgarcia@unicesmag.edu.co" value="'+esc(info.correo)+'" oninput="info.correo=this.value;checkInfoBtn()"/></div>'
     +'<div class="form-group"><label class="form-label">Periodo academico <span class="form-req">*</span></label>'
     +'<select class="form-input" id="f-per" onchange="info.periodo=this.value;checkInfoBtn()">'+pOpts+'</select></div>'
     +'<button class="btn btn-red" id="btn-info" style="width:100%;margin-top:8px;font-size:15px;padding:13px" onclick="nextFromInfo()" disabled>Continuar a la prueba</button>'
@@ -630,7 +734,7 @@ function renderLikert(q,i,sid,col){
     btns+='<button class="lbtn'+(s?' sel':'')+'" style="'+st+'" onclick="setAns(\'s'+sid+'_'+i+'\','+v+','+sid+','+i+')">'
       +'<span class="lbtn-num">'+v+'</span><span class="lbtn-lbl">'+SCALE[v-1]+'</span></button>';
   }
-  return '<div class="q-block"><p class="q-text"><span class="q-num" style="color:'+col+'">'+i+1+'. </span>'+text
+  return '<div class="q-block"><p class="q-text"><span class="q-num" style="color:'+col+'">'+(i+1)+'. </span>'+text
     +(isInv?'<span class="inv-tag">Item inverso</span>':'')+'</p><div class="likert-row">'+btns+'</div></div>';
 }
 
@@ -645,7 +749,7 @@ function renderMCQ(q,i,sid,col,lit){
       +'<span class="mbtn-letter" style="'+lc+'">'+LTR[oi]+'</span>'
       +'<span class="mbtn-text">'+o+'</span></button>';
   });
-  return '<div class="q-block"><p class="q-text"><span class="q-num" style="color:'+col+'">'+i+1+'. </span>'+q.q+'</p>'
+  return '<div class="q-block"><p class="q-text"><span class="q-num" style="color:'+col+'">'+(i+1)+'. </span>'+q.q+'</p>'
     +'<div class="mcq-opts">'+opts+'</div></div>';
 }
 
@@ -685,17 +789,17 @@ function setAns(key,val,sid,qi){
 function prevStep(){if(step>1){step--;renderStep();}else if(step===1){step=0;renderStep();}}
 function nextStep(){if(step<SECS.length){step++;renderStep();}}
 
-function submitTest(){
+function submitTest(auto){
   // Verificar si el código ya fue registrado
   var existing=getData().some(function(r){return r.codigo.trim().toLowerCase()===info.codigo.trim().toLowerCase();});
-  if(existing){
+  if(existing&&!auto){
     if(!confirm('El código '+info.codigo+' ya tiene un registro previo en este dispositivo. ¿Desea enviar de todas formas?'))return;
   }
   clearTimerInterval();
   var score=calcScore(answers);
   var now=new Date();
   var record={
-    id:Date.now()+'_'+Math.random().toString(36).slice(2,9),
+    id:Date.now()+'_'+Math.random().toString(36).slice(2,9),ts:Date.now(),synced:false,
     fecha:now.toLocaleDateString('es-CO'),
     hora:now.toLocaleTimeString('es-CO',{hour:'2-digit',minute:'2-digit'}),
     nombre:info.nombre,codigo:info.codigo,correo:info.correo,periodo:info.periodo,
@@ -703,12 +807,26 @@ function submitTest(){
   };
   Object.keys(score).forEach(function(k){if(k!=='answers')record[k]=score[k];});
   // Save to localStorage (always, as backup)
+  var localOk=false;
   try{
     var prev=JSON.parse(localStorage.getItem(SK)||'[]');
     localStorage.setItem(SK,JSON.stringify(prev.concat([record])));
+    localOk=true;
   }catch(e){}
+  testActive=false;
+  function setNote(txt,col,backup){
+    var fbNote=document.getElementById('fb-confirm-note');
+    if(!fbNote)return;
+    fbNote.textContent=txt;fbNote.style.color=col;
+  }
+  setNote('Enviando tu evaluacion...','#1A5FA0',false);
   // Save to Firebase (cloud - persistent across devices and sessions)
-  fbSave(record);
+  fbSave(record,function(st){
+    if(st==='ok')setNote('Tu evaluacion quedo registrada en la nube.','#1A7A4A',false);
+    else if(st==='pending')setNote('Aun no se confirma el envio. No cierres esta pagina hasta ver el mensaje verde; si no aparece, avisa al docente.','#A05A00',true);
+    else if(localOk)setNote('El envio a la nube no se completo. Tu respuesta quedo guardada en este dispositivo: avisa al docente antes de salir.','#C0392B',true);
+    else setNote('NO SE PUDO GUARDAR tu evaluacion. Avisa al docente ahora. No cierres esta pagina.','#C0392B',true);
+  });
   var cn=document.getElementById('confirm-name');
   if(cn){
     var nombre1=(info.nombre.split(',')[1]||info.nombre).trim();
@@ -720,22 +838,55 @@ function submitTest(){
 // ── RESULTS ────────────────────────────────────────────────────────────────
 function getData(){
   // Primary: localStorage (fast, synchronous)
-  try{ return JSON.parse(localStorage.getItem(SK)||'[]'); }catch(e){ return []; }
+  try{ return JSON.parse(localStorage.getItem(SK)||'[]').map(normRec).filter(function(r){return r;}); }catch(e){ return []; }
 }
 
 // Async version that merges Firebase + localStorage (used in panel)
 function getDataMerged(callback) {
   var local = getData();
-  if (!fbReady) { callback(local); return; }
+  if (!fbReady) {
+    // Firebase no disponible - usar solo datos locales
+    var badge = document.getElementById('fb-status-badge');
+    if (badge) {
+      badge.textContent = '● Solo local';
+      badge.style.color = '#A05A00';
+      badge.style.background = '#FFF3E0';
+      badge.style.border = '1px solid #f0c080';
+    }
+    cachedData = local;
+    callback(local);
+    return;
+  }
   fbGetAll(function(fbData) {
-    if (!fbData) { callback(local); return; }
-    // Merge: use Firebase as master, fill gaps with local
-    var fbIds = new Set(fbData.map(function(r){ return r.id; }));
-    var localOnly = local.filter(function(r){ return !fbIds.has(r.id); });
+    if (!fbData) {
+      // Firebase falló (error de permisos u otro) - mostrar datos locales
+      var badge2 = document.getElementById('fb-status-badge');
+      if (badge2 && badge2.textContent.indexOf('Solo local') === -1 && badge2.textContent.indexOf('permisos') === -1) {
+        badge2.textContent = '⚠ Error nube - mostrando local';
+        badge2.style.color = '#8B1A12';
+        badge2.style.background = '#FDECEA';
+        badge2.style.border = '1px solid #f5c2c2';
+      }
+      cachedData = local;
+      callback(local);
+      return;
+    }
+    // Merge: usar Firebase como maestro, complementar con datos locales
+    var fbIds = {};
+    fbData.forEach(function(r){ if(r && r.id) fbIds[r.id] = true; });
+    var localOnly = local.filter(function(r){ return r && r.id && !fbIds[r.id]; });
     var merged = fbData.concat(localOnly);
-    // Update localStorage and in-memory cache with merged data
+    // Actualizar localStorage con datos completos mergeados
     try { localStorage.setItem(SK, JSON.stringify(merged)); } catch(e){}
-    cachedData=merged;
+    cachedData = merged;cloudCount = merged.length;
+    // Badge verde - sincronización exitosa
+    var badge3 = document.getElementById('fb-status-badge');
+    if (badge3) {
+      badge3.textContent = '● Nube activa (' + merged.length + ' registros)';
+      badge3.style.color = '#1A7A4A';
+      badge3.style.background = '#E6F5ED';
+      badge3.style.border = '1px solid #a3d9b8';
+    }
     callback(merged);
   });
 }
@@ -758,20 +909,32 @@ function switchTab(t){
 }
 
 function renderResults(){
-  // Show loading state
+  // Mostrar estado de carga
   var el = document.getElementById('dash-content');
-  if (el && fbReady) {
-    el.innerHTML = '<div class="card" style="text-align:center;padding:48px">'
-      + '<div style="font-size:14px;color:var(--muted);margin-bottom:8px">Sincronizando con Firebase...</div>'
-      + '<div style="font-size:12px;color:#bbb">Cargando todos los registros de la nube</div></div>';
+  if (el) {
+    if (fbReady) {
+      el.innerHTML = '<div class="card" style="text-align:center;padding:48px">'
+        + '<div style="font-size:14px;color:var(--muted);margin-bottom:8px">Sincronizando con Firebase...</div>'
+        + '<div style="font-size:12px;color:#bbb">Cargando todos los registros de la nube</div></div>';
+    } else {
+      el.innerHTML = '<div class="card" style="text-align:center;padding:28px">'
+        + '<div style="font-size:13px;color:#A05A00">Cargando datos locales...</div></div>';
+    }
   }
-  // Merge Firebase + local data, then render
+  // Merge Firebase + local, luego renderizar
   getDataMerged(function(merged) {
     // Update localStorage with full merged dataset
     try { localStorage.setItem(SK, JSON.stringify(merged)); } catch(e){}
     renderDashboard();
     if(activeTab==='table') renderTable();
     updateFbStatus();
+    if(fbPermError&&authState==='fail'){
+      showBanner('<strong>No se pudo iniciar sesion docente en Firebase.</strong> Los registros de la nube estan protegidos y solo se leen con la cuenta docente: en Firebase Console, Authentication, habilite Correo/Contrasena y cree el usuario <code>'+TEACHER_EMAIL+'</code> con la misma contrasena del panel. Mientras tanto se muestran solo los registros de este dispositivo.');
+    }else if(fbPermError){
+      showBanner('<strong>Firebase rechaza la lectura (PERMISSION_DENIED).</strong> Revise que las reglas de seguridad esten publicadas y que la cuenta docente exista en Authentication. Se muestran solo los registros de este dispositivo.');
+    }else if(fbReady&&cloudState==='error'){
+      showBanner('<strong>La nube no responde.</strong> Se muestran solo los registros de este dispositivo. Revise la conexion y pulse Sincronizar.');
+    }else{showBanner(null);}
   });
 }
 
@@ -840,13 +1003,13 @@ function renderDashboard(){
   }).join('');
 
   var sorted=[].concat(data).sort(function(a,b){return b.total-a.total;});
-  var top5rows=sorted.slice(0,5).map(function(r,i){
+  var top5rows=sorted.slice(0,10).map(function(r,i){
     var medal=i===0?'#FFD700':i===1?'#C0C0C0':i===2?'#CD7F32':'var(--blue-t)';
     var mc=i<3?'#333':'var(--blue-d)';
     return '<div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #F0F0F0">'
       +'<div style="width:28px;height:28px;border-radius:50%;background:'+medal+';display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:'+mc+'">'+( i+1)+'</div>'
-      +'<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+r.nombre+'</div>'
-      +'<div style="font-size:11px;color:var(--muted)">'+r.codigo+' <span class="periodo-tag">'+( r.periodo||'—')+'</span></div></div>'
+      +'<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(r.nombre)+'</div>'
+      +'<div style="font-size:11px;color:var(--muted)">'+esc(r.codigo)+' <span class="periodo-tag">'+esc( r.periodo||'—')+'</span></div></div>'
       +'<div style="font-size:18px;font-weight:700;color:var(--blue-d);font-family:\'Playfair Display\',serif">'+r.total+'</div></div>';
   }).join('');
 
@@ -870,8 +1033,8 @@ function renderDashboard(){
       if(r.total<40)motivos.push('Total < 40');
       if(r.s4<12.5)motivos.push('S4 < 12.5');
       if(r.s5<8)motivos.push('S5 < 8');
-      flagRows+='<tr><td style="padding:8px 12px;font-weight:500">'+r.nombre+'</td>'
-        +'<td style="padding:8px;text-align:center"><span class="periodo-tag">'+(r.periodo||'—')+'</span></td>'
+      flagRows+='<tr><td style="padding:8px 12px;font-weight:500">'+esc(r.nombre)+'</td>'
+        +'<td style="padding:8px;text-align:center"><span class="periodo-tag">'+esc(r.periodo||'—')+'</span></td>'
         +'<td style="padding:8px;text-align:center;font-weight:700;color:var(--red)">'+r.total+'</td>'
         +'<td style="padding:8px;text-align:center;color:'+(r.s4<12.5?'var(--red)':'inherit')+'">'+r.s4+'</td>'
         +'<td style="padding:8px;text-align:center;color:'+(r.s5<8?'var(--red)':'inherit')+'">'+r.s5+'</td>'
@@ -894,7 +1057,7 @@ function renderDashboard(){
     +'<div class="card"><div class="dash-title">Puntajes aprobatorios</div>'
     +'<div style="font-size:40px;font-weight:700;color:var(--green);font-family:\'Playfair Display\',serif;text-align:center;margin:20px 0">'+aprobados+' / '+n+'</div>'
     +'<div style="text-align:center;font-size:13px;color:var(--muted)">estudiantes con puntaje >= 55 pts</div></div>'
-    +'<div class="card"><div class="dash-title">Top 5 puntajes</div>'+top5rows+'</div>'
+    +'<div class="card"><div class="dash-title">Ranking: 10 mejores puntajes</div>'+top5rows+'</div>'
     +'</div>'
     +'<div class="card" style="margin-bottom:20px"><div class="dash-title">Evaluados por periodo academico</div>'+(periodoRows||'<p style="color:var(--muted);font-size:13px">Sin datos de periodo.</p>')+'</div>'
     +flagRows;
@@ -929,7 +1092,7 @@ function renderTable(){
   if(!data.length){wrap.innerHTML='<div class="card" style="text-align:center;padding:48px"><p style="color:var(--muted)">Aun no hay resultados registrados.</p></div>';return;}
   var trs=rows.map(function(r,i){
     var tc=r.total>=70?'#1A7A4A':r.total>=55?'#A05A00':'#C0392B';
-    return '<tr onclick="showDetail(\''+r.id+'\')">'
+    return '<tr onclick="showDetail(\''+esc(r.id)+'\')">'
       +'<td class="c" style="font-weight:700;color:var(--blue)">'+(i+1)+'</td>'
       +'<td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500">'+esc(r.nombre)+'</td>'
       +'<td class="c" style="color:var(--muted);font-size:12px">'+esc(r.codigo)+'</td>'
@@ -961,7 +1124,7 @@ function toggleDir(){
 }
 
 function showDetail(id){
-  var data=cachedData.length?cachedData:getData();
+  var data=(cachedData&&cachedData.length)?cachedData:getData();
   var r=data.find(function(d){return String(d.id)===String(id);});
   if(!r)return;
   var secs=[
@@ -1029,7 +1192,7 @@ function showDetail(id){
     +'<h3 style="font-size:14px;color:var(--blue-d);margin:20px 0 12px;font-family:\'Source Sans 3\',sans-serif;font-weight:700;text-transform:uppercase;letter-spacing:.6px">Retroalimentacion por seccion</h3>'
     +accItems
     +'<div style="display:flex;gap:10px;margin-top:22px;flex-wrap:wrap">'
-    +'<button class="btn btn-blue" style="flex:1" onclick="openEmail(\''+r.id+'\')">Generar correo de retroalimentacion</button>'
+    +'<button class="btn btn-blue" style="flex:1" onclick="openEmail(\''+esc(r.id)+'\')">Generar correo de retroalimentacion</button>'
     +'<button class="btn" style="background:var(--bg);color:var(--text);border:1.5px solid var(--border)" onclick="showScreen(\'sc-results\');renderResults()">Volver al panel</button>'
     +'</div></div>';
   showScreen('sc-detail');
@@ -1042,7 +1205,7 @@ function toggleAcc(hdr){
 }
 
 function openEmail(id){
-  var data=cachedData.length?cachedData:getData();
+  var data=(cachedData&&cachedData.length)?cachedData:getData();
   var r=data.find(function(d){return String(d.id)===String(id);});
   if(!r)return;
   var nombre1=(r.nombre.split(',')[1]||r.nombre).trim();
@@ -1071,10 +1234,10 @@ function openEmail(id){
   var emailHTML='<div style="font-family:Georgia,serif;max-width:660px;margin:0 auto">'
     +'<div style="background:#0C3D6E;padding:18px 24px;border-radius:10px 10px 0 0">'
     +'<div style="color:rgba(255,255,255,.7);font-size:11px;letter-spacing:1.5px;margin-bottom:4px">UNIVERSIDAD CESMAG - ADMINISTRACION DE EMPRESAS</div>'
-    +'<div style="color:#fff;font-size:17px;font-weight:700">Retroalimentacion PICPE - Practica Empresarial '+(r.periodo||'2026')+'</div></div>'
+    +'<div style="color:#fff;font-size:17px;font-weight:700">Retroalimentacion PICPE - Practica Empresarial '+esc(r.periodo||'2026')+'</div></div>'
     +'<div style="background:#fff;border:1px solid #dde3ec;border-top:none;border-radius:0 0 10px 10px;padding:24px">'
-    +'<p style="font-size:14px;color:#1C1C1C;line-height:1.8;margin-bottom:20px">Estimado/a <strong>'+nombre1+'</strong>,<br><br>'
-    +'A continuacion encontrara la retroalimentacion de su evaluacion PICPE realizada el '+(r.fecha||'')+' (Periodo: '+(r.periodo||'—')+').</p>'
+    +'<p style="font-size:14px;color:#1C1C1C;line-height:1.8;margin-bottom:20px">Estimado/a <strong>'+esc(nombre1)+'</strong>,<br><br>'
+    +'A continuacion encontrara la retroalimentacion de su evaluacion PICPE realizada el '+esc(r.fecha||'')+' (Periodo: '+esc(r.periodo||'—')+').</p>'
     +'<div style="background:#1A5FA0;color:#fff;border-radius:8px;padding:16px 20px;margin-bottom:20px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">'
     +'<div><div style="font-size:11px;opacity:.7;text-transform:uppercase;letter-spacing:1px;margin-bottom:4px">Clasificacion PICPE</div>'
     +'<div style="font-size:22px;font-weight:700;font-family:Georgia,serif">'+r.rango+'</div></div>'
@@ -1099,7 +1262,7 @@ function openEmail(id){
     +secFB('s3',r.s3,20,SECS[2],2,'s3')
     +secFB('s4',r.s4,25,SECS[3],3,'s4')
     +secFB('s5',r.s5,20,SECS[4],4,'s5')
-    +(r.flag?'<div style="background:#FDECEA;border-left:4px solid #C0392B;border-radius:0 7px 7px 0;padding:14px 18px;margin:16px 0;font-size:13px;color:#8B1A12;line-height:1.7"><strong>Nota importante:</strong> Su perfil activo indicadores de alerta. El coordinador se comunicara con usted para programar una reunion de acompanamiento.</div>':'')
+    +(r.flag?'<div style="background:#FDECEA;border-left:4px solid #C0392B;border-radius:0 7px 7px 0;padding:14px 18px;margin:16px 0;font-size:13px;color:#8B1A12;line-height:1.7"><strong>Nota importante:</strong> Su perfil presenta indicadores de alerta. El coordinador se comunicara con usted para programar una reunion de acompanamiento.</div>':'')
     +'<div style="margin-top:22px;padding-top:16px;border-top:1px solid #eee;font-size:12px;color:#888;line-height:1.7">'
     +'<strong style="color:#333">Mg. Fabian Alexander Campo Insuasty</strong><br>'
     +'Coordinador Practica Empresarial Externa (PEE)<br>'
@@ -1112,8 +1275,8 @@ function openEmail(id){
   if(epc)epc.innerHTML='<div style="background:#F8F9FC;border:1px solid var(--border);border-radius:8px;overflow:hidden">'
     +'<div style="background:var(--blue-d);padding:14px 20px;color:#fff">'
     +'<div style="font-size:11px;opacity:.7;margin-bottom:2px">Para:</div>'
-    +'<div style="font-size:13px;font-weight:600">'+r.nombre+' &lt;'+r.correo+'&gt;</div>'
-    +'<div style="font-size:11px;opacity:.7;margin-top:6px">Asunto: Retroalimentacion PICPE '+(r.periodo||'')+' - '+( r.nombre.split(',')[0]||r.nombre)+'</div></div>'
+    +'<div style="font-size:13px;font-weight:600">'+esc(r.nombre)+' &lt;'+esc(r.correo)+'&gt;</div>'
+    +'<div style="font-size:11px;opacity:.7;margin-top:6px">Asunto: Retroalimentacion PICPE '+esc(r.periodo||'')+' - '+esc( r.nombre.split(',')[0]||r.nombre)+'</div></div>'
     +'<div style="padding:20px;line-height:1.75;color:var(--text)" id="email-raw-content">'+emailHTML+'</div></div>';
   document.getElementById('email-modal').style.display='flex';
   var co=document.getElementById('copy-ok');
@@ -1142,29 +1305,29 @@ function fallbackCopy(el){
 function showCopyOk(){var c=document.getElementById('copy-ok');if(c)c.style.display='block';}
 
 function clearData(){
+  alert('Por seguridad, los registros de la nube solo se borran desde Firebase Console (Realtime Database, nodo picpe). Esta accion borra unicamente la copia local de este dispositivo; los datos de la nube volveran a aparecer al sincronizar.');
   var data=getData();
-  if(!data.length){alert('No hay registros para eliminar.');return;}
-  if(!confirm('⚠️ ADVERTENCIA: Esta accion es irreversible.\n\nSe exportará el CSV automáticamente antes de eliminar.\n\n¿Continuar?'))return;
-  exportCSV();
+  if(!data.length){return;}
+  if(prompt('Se descargara un CSV con TODOS los periodos y luego se borrara la copia local. Escriba BORRAR para continuar.')!=='BORRAR')return;
+  exportCSV(true);
   setTimeout(function(){
-    if(!confirm('CSV descargado. ¿Confirma la eliminacion permanente de TODOS los registros en Firebase y este dispositivo?'))return;
-    localStorage.removeItem(SK);
-    cachedData=[];
-    fbClearAll(function(){ renderResults(); });
+    localStorage.removeItem(SK);cachedData=[];renderResults();
   },800);
 }
 
-function exportCSV(){
-  var data=getFiltered();
+function exportCSV(all){
+  var data=all?getData():getFiltered();
   var h=['Pos','Nombre','Codigo','Correo','Periodo','Fecha','Hora','S1','S2','S3','S4','S5','Total','Rango','Bandera'];
   var rows=[h].concat(data.map(function(r,i){
     return [i+1,r.nombre,r.codigo,r.correo,r.periodo||'',r.fecha,r.hora||'',r.s1,r.s2,r.s3,r.s4,r.s5,r.total,r.rango,r.flag?'SI':'No'];
   }));
   var csv=rows.map(function(r){
     return r.map(function(v){
-      var s=String(v||'').replace(/"/g,'""');
-      return '"'+s+'"';
-    }).join(',');
+      var s;
+      if(typeof v==='number')s=String(v).replace('.',',');
+      else{s=v==null?'':String(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;}
+      return '"'+s.replace(/"/g,'""')+'"';
+    }).join(';');
   }).join('\r\n');
   var bom='\uFEFF';
   var blob=new Blob([bom+csv],{type:'text/csv;charset=utf-8;'});
@@ -1177,6 +1340,67 @@ function exportCSV(){
 
 // Initialize Firebase status on load
 document.addEventListener('DOMContentLoaded', function(){ updateFbStatus(); });
+
+// ── Forzar sincronización manual ──────────────────────────────────────────
+function forzarSincronizacion() {
+  cloudState='unknown';updateFbStatus();
+  // Clear in-memory cache, force re-read from Firebase + localStorage
+  var badge = document.getElementById('fb-status-badge');
+  if (badge) {
+    badge.textContent = '● Sincronizando...';
+    badge.style.color = '#1A5FA0';
+    badge.style.background = '#E3EFF9';
+    badge.style.border = '1px solid #b3cfe8';
+  }
+  renderResults();
+}
+
+
+// ── Diagnóstico de Firebase ────────────────────────────────────────────────
+function diagnosticoFirebase() {
+  var msgs = [];
+  msgs.push('fbReady: ' + fbReady);
+  msgs.push('db: ' + (db ? 'inicializado' : 'null'));
+  
+  var localData = getData();
+  msgs.push('Registros en localStorage: ' + localData.length);
+  
+  if (localData.length > 0) {
+    msgs.push('Ultimo registro: ' + (localData[localData.length-1].nombre || 'sin nombre') 
+      + ' - ' + (localData[localData.length-1].fecha || 'sin fecha'));
+  }
+  
+  if (!fbReady) {
+    msgs.push('\nFIREBASE NO INICIALIZADO. Posibles causas:');
+    msgs.push('1. apiKey invalida');
+    msgs.push('2. Error de red al cargar los SDK');
+    msgs.push('3. El proyecto Firebase fue eliminado');
+    alert(msgs.join('\n'));
+    return;
+  }
+  
+  msgs.push('\nProbando lectura de Firebase...');
+  db.ref('picpe').get().then(function(snap) {
+    if (snap.exists()) {
+      var records = snap.val() ? Object.values(snap.val()) : [];
+      msgs.push('LECTURA OK - Registros en Firebase: ' + records.length);
+      if (records.length > 0) {
+        msgs.push('Primer registro: ' + (records[0].nombre || 'sin nombre'));
+      }
+    } else {
+      msgs.push('LECTURA OK - Base de datos vacia (ningun estudiante ha completado la prueba aun)');
+    }
+    alert(msgs.join('\n'));
+  }).catch(function(e) {
+    msgs.push('ERROR DE LECTURA: ' + (e.code || e.message));
+    if ((e.code || e.message || '').indexOf('PERMISSION_DENIED') > -1) {
+      msgs.push('\n>>> Las reglas bloquean la lectura. Verifique: 1) reglas publicadas, 2) usuario docente creado en Authentication ('+TEACHER_EMAIL+'), 3) sesion docente iniciada ('+authState+').');
+    }
+    alert(msgs.join('\n'));
+  });
+  
+}
+
 
 </script>
 </body>
