@@ -219,6 +219,15 @@ select.form-input,.sel-input{appearance:none;border:1px solid var(--border-m);bo
 .note-box{background:var(--panel);border:1px solid var(--rule);border-left:3px solid var(--navy);border-radius:0 var(--r) var(--r) 0;padding:18px 22px;font-size:14.5px;color:var(--text);line-height:1.7}
 .eyebrow{font-size:10.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--red);margin-bottom:12px}
 
+/* ─── Control de pantalla ──────────────────────────────── */
+.no-sel .q-text,.no-sel .mbtn-text,.no-sel .sec-title,.no-sel .sec-instr{user-select:none;-webkit-user-select:none}
+.ctrl-ov{position:fixed;inset:0;z-index:4000;background:rgba(7,35,63,.93);display:flex;align-items:center;justify-content:center;padding:24px}
+.ctrl-card{background:#fff;border-radius:var(--r);border-top:3px solid var(--red);max-width:470px;width:100%;padding:38px 40px;text-align:center;box-shadow:0 30px 80px rgba(0,0,0,.4)}
+.ctrl-mark{width:54px;height:54px;border:2px solid var(--red);color:var(--red);border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-size:28px;font-weight:600;margin:0 auto 20px}
+.ctrl-card h3{font-size:25px;color:var(--navy);margin-bottom:14px}
+.ctrl-card p{font-size:14.5px;line-height:1.7;color:var(--text)}
+@media print{body{display:none !important}}
+
 /* ─── Clave de sesion ──────────────────────────────────── */
 .gate-in{text-align:center;font-family:var(--serif);font-size:30px;font-weight:600;letter-spacing:.3em;text-transform:uppercase;padding:16px 12px 16px 22px}
 .clave-box{background:var(--navy);border-radius:var(--r);padding:30px 24px;text-align:center;margin-bottom:22px;border-bottom:2px solid var(--red)}
@@ -242,6 +251,7 @@ select.form-input,.sel-input{appearance:none;border:1px solid var(--border-m);bo
 .cbar-ref::after{content:'';position:absolute;top:-4px;left:-2px;width:6px;height:6px;border-radius:50%;background:#5C6670}
 .heat-wrap{max-height:540px;overflow:auto;border:1px solid var(--rule);border-radius:var(--r)}
 .rtbl.heat th{font-size:9px}
+.inc-dot{display:inline-block;min-width:17px;height:17px;line-height:15px;text-align:center;border:1px solid var(--red);color:var(--red);border-radius:50%;font-size:10px;font-weight:700;margin-left:6px}
 .heatc{font-weight:700;font-size:12px;box-shadow:inset 0 0 0 2px #fff}
 .rank-row{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--rule-s);cursor:pointer;transition:background 130ms var(--eo)}
 .rank-row:last-child{border-bottom:none}
@@ -419,6 +429,33 @@ select.form-input,.sel-input{appearance:none;border:1px solid var(--border-m);bo
       <button class="btn btn-red" style="width:100%;margin-top:4px" onclick="validarClave()">Continuar</button>
       <button class="btn-ghost" style="width:100%;margin-top:18px;text-align:center" onclick="goHome()">Volver al inicio</button>
     </div>
+  </div>
+</div>
+<div id="sc-prep" class="screen">
+  <div class="login-wrap">
+    <div class="login-card" style="max-width:520px">
+      <div style="margin-bottom:26px">
+        <div class="eyebrow">Universidad CESMAG</div>
+        <h2 style="font-size:28px;color:var(--navy);margin-bottom:10px">Condiciones de presentaci&oacute;n</h2>
+        <p style="font-size:14.5px;color:var(--muted);line-height:1.65">Esta prueba es individual y se presenta sin consultar otras fuentes.</p>
+      </div>
+      <ol class="rules" style="margin-bottom:26px">
+        <li id="prep-fs">La prueba se abre en <strong>pantalla completa</strong>.</li>
+        <li>Si cambia de pesta&ntilde;a, de aplicaci&oacute;n o sale de pantalla completa, <strong>queda registrado</strong> en su resultado y el docente lo ve.</li>
+        <li>A la <strong><span id="prep-max">3</span>.&ordf; salida</strong> la prueba se cierra y se env&iacute;a tal como est&eacute;.</li>
+        <li>Durante la prueba se desactivan copiar, pegar y el men&uacute; del clic derecho.</li>
+      </ol>
+      <button class="btn btn-red" style="width:100%" onclick="comenzarConControl()">Acepto y comienzo</button>
+      <button class="btn-ghost" style="width:100%;margin-top:18px;text-align:center" onclick="goHome()">Volver al inicio</button>
+    </div>
+  </div>
+</div>
+<div id="ctrl-overlay" class="ctrl-ov" style="display:none">
+  <div class="ctrl-card">
+    <div class="ctrl-mark">!</div>
+    <h3 id="ctrl-ttl">Saliste de la prueba</h3>
+    <p id="ctrl-txt"></p>
+    <button id="ctrl-btn" class="btn btn-red" style="width:100%;margin-top:22px" onclick="continuarTest()">Volver a la prueba</button>
   </div>
 </div>
 <div id="sc-test" class="screen">
@@ -606,7 +643,10 @@ function normRec(r){
       if(/^s[1-5]_\d{1,2}$/.test(k)){var v=Number(r.answers[k]);if(isFinite(v))ans[k]=v;}
     });
   }
-  var o={id:id,fecha:cleanStr(r.fecha,20),hora:cleanStr(r.hora,10),ts:Number(r.ts)||0,nombre:nombre,
+  var ig=r.integridad&&typeof r.integridad==='object'
+    ?{salidas:Number(r.integridad.salidas)||0,segFuera:Number(r.integridad.segFuera)||0,cerrada:r.integridad.cerrada===true,controlada:r.integridad.controlada===true}
+    :null;
+  var o={id:id,integridad:ig,fecha:cleanStr(r.fecha,20),hora:cleanStr(r.hora,10),ts:Number(r.ts)||0,nombre:nombre,
     codigo:cleanStr(r.codigo,40),correo:cleanStr(r.correo,120),periodo:cleanStr(r.periodo,10),answers:ans,synced:r.synced===true};
   if(Object.keys(ans).length>0){
     var sc=calcScore(ans);
@@ -909,7 +949,7 @@ function showScreen(id){
   document.getElementById(id).classList.add('active');
   window.scrollTo(0,0);
 }
-function goHome(){clearTimerInterval();testActive=false;marcarPanel(false);try{if(fbAuth&&fbAuth.currentUser)fbAuth.signOut();}catch(e){}authState='none';showBanner(null);showScreen('sc-home');}
+function goHome(){clearTimerInterval();testActive=false;detenerControl();marcarPanel(false);try{if(fbAuth&&fbAuth.currentUser)fbAuth.signOut();}catch(e){}authState='none';showBanner(null);showScreen('sc-home');}
 function confirmHome(){
   if(testActive&&document.getElementById('sc-test').classList.contains('active')&&step>0){
     if(!confirm('Si vuelve al inicio perderá las respuestas de esta prueba. ¿Desea salir?'))return;
@@ -1111,7 +1151,7 @@ function submitTest(auto){
   var score=calcScore(answers);
   var now=new Date();
   var record={
-    id:Date.now()+'_'+Math.random().toString(36).slice(2,9),ts:Date.now(),synced:false,
+    id:Date.now()+'_'+Math.random().toString(36).slice(2,9),ts:Date.now(),synced:false,integridad:integridad(),
     fecha:now.toLocaleDateString('es-CO'),
     hora:now.toLocaleTimeString('es-CO',{hour:'2-digit',minute:'2-digit'}),
     nombre:info.nombre,codigo:info.codigo,correo:info.correo,periodo:info.periodo,
@@ -1125,7 +1165,7 @@ function submitTest(auto){
     localStorage.setItem(SK,JSON.stringify(prev.concat([record])));
     localOk=true;
   }catch(e){}
-  testActive=false;
+  testActive=false;detenerControl();
   function setNote(txt,col,backup){
     var fbNote=document.getElementById('fb-confirm-note');
     if(!fbNote)return;
@@ -1436,7 +1476,21 @@ function renderDashboard(){
       +'<div class="heat-wrap">'+heatTable(data)+'</div>'
       +'<div class="legend"><span>Menor</span>'+SEQ.map(function(c){return '<span class="lg-sw" style="background:'+c+'"></span>';}).join('')+'<span>Mayor</span><span style="margin-left:auto">% del máximo de cada sección</span></div></div>'
    +'</div>'
+   +incidCard(data)
    +flagCard;
+}
+function incidCard(data){
+  var inc=data.filter(function(r){return r.integridad&&r.integridad.controlada&&(r.integridad.salidas>0||r.integridad.cerrada);});
+  if(!inc.length)return '';
+  inc.sort(function(a,b){return (b.integridad.salidas||0)-(a.integridad.salidas||0);});
+  return '<div class="card" style="border-left:3px solid var(--red);margin-top:20px"><div class="dash-title" style="color:var(--red)">Incidencias de pantalla ('+inc.length+')</div>'
+    +'<table class="rtbl"><thead><tr><th>Evaluado</th><th class="c">Salidas</th><th class="c">Tiempo fuera</th><th class="c">Total</th><th>Estado</th></tr></thead><tbody>'
+    +inc.map(function(r){var g=r.integridad;
+      return '<tr onclick="verPerfil(\''+esc(r.id)+'\')"><td style="font-weight:600">'+esc(r.nombre)+'</td>'
+        +'<td class="c" style="color:var(--red);font-weight:700">'+(g.salidas||0)+'</td>'
+        +'<td class="c">'+(g.segFuera||0)+' s</td><td class="c">'+r.total+'</td>'
+        +'<td style="font-size:12px;color:var(--muted)">'+(g.cerrada?'Cerrada automáticamente':'Continuó la prueba')+'</td></tr>';}).join('')
+    +'</tbody></table></div>';
 }
 
 // ── Perfil individual ──────────────────────────────────────────────────────
@@ -1497,6 +1551,11 @@ function renderIndividual(){
     +'<div class="card"><div class="dash-title">Lectura para la decisión</div>'
       +'<div class="read-b"><div class="stat-lbl">Fortalezas</div><p>'+(fort.length?fort.join(' &middot; '):'No alcanza el 75% en ninguna competencia.')+'</p></div>'
       +'<div class="read-b"><div class="stat-lbl">Brechas por cerrar</div><p>'+(brecha.length?brecha.join(' &middot; '):'Sin competencias por debajo del 50%.')+'</p></div>'
+      +(function(){var g=r.integridad;
+         if(!g||!g.controlada)return '<div class="read-b"><div class="stat-lbl">Integridad de la sesión</div><p style="color:var(--muted)">La prueba se presentó sin control de pantalla.</p></div>';
+         if(g.cerrada)return '<div class="read-b alert"><div class="stat-lbl" style="color:var(--red)">Integridad de la sesión</div><p>Prueba <strong>cerrada automáticamente</strong> tras '+g.salidas+' salidas de pantalla ('+g.segFuera+' s fuera). Revise con el estudiante antes de usar este resultado.</p></div>';
+         if(g.salidas)return '<div class="read-b alert"><div class="stat-lbl" style="color:var(--red)">Integridad de la sesión</div><p>'+g.salidas+' salida(s) de pantalla, '+g.segFuera+' segundos fuera de la prueba.</p></div>';
+         return '<div class="read-b"><div class="stat-lbl">Integridad de la sesión</div><p>Sin salidas de pantalla.</p></div>';})()
       +(motivos.length?'<div class="read-b alert"><div class="stat-lbl" style="color:var(--red)">Bandera roja</div><p>'+motivos.join('. ')+'.</p></div>':'')
       +'<div class="read-b"><div class="stat-lbl">Recomendación de asignación</div><p>'+recomienda(vals,r)+'</p></div>'
     +'</div></div>';
@@ -1531,7 +1590,7 @@ function renderTable(){
     var tc=r.total>=70?'#1A7A4A':r.total>=55?'#A05A00':'#C0392B';
     return '<tr onclick="showDetail(\''+esc(r.id)+'\')">'
       +'<td class="c" style="font-weight:700;color:var(--blue)">'+(i+1)+'</td>'
-      +'<td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500">'+esc(r.nombre)+'</td>'
+      +'<td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500">'+esc(r.nombre)+(r.integridad&&r.integridad.controlada&&r.integridad.salidas?' <span class="inc-dot" title="'+r.integridad.salidas+' salida(s) de pantalla">'+r.integridad.salidas+'</span>':'')+'</td>'
       +'<td class="c" style="color:var(--muted);font-size:12px">'+esc(r.codigo)+'</td>'
       +'<td style="max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:12px">'+esc(r.correo)+'</td>'
       +'<td class="c"><span class="periodo-tag">'+esc(r.periodo||'—')+'</span></td>'
@@ -1741,6 +1800,122 @@ function fallbackCopy(el){
 
 function showCopyOk(){var c=document.getElementById('copy-ok');if(c)c.style.display='block';}
 
+// ══ Control de pantalla durante la prueba ════════════════════════════════
+// Un navegador no permite bloquear otras pestañas. Lo que sí se puede es
+// exigir pantalla completa, detectar cada salida, avisar y cerrar la prueba.
+var CTRL={activo:false,max:3,salidas:0,fuera:0,desde:0,bloqueado:false,vigilando:false,fsPedida:false};
+function soportaFS(){
+  var e=document.documentElement;
+  return !!(e.requestFullscreen||e.webkitRequestFullscreen||e.msRequestFullscreen);
+}
+function enFS(){return !!(document.fullscreenElement||document.webkitFullscreenElement);}
+function pedirFS(){
+  var e=document.documentElement;
+  try{
+    var p=(e.requestFullscreen&&e.requestFullscreen())||(e.webkitRequestFullscreen&&e.webkitRequestFullscreen())||(e.msRequestFullscreen&&e.msRequestFullscreen());
+    if(p&&p.catch)p.catch(function(){});
+    CTRL.fsPedida=true;
+  }catch(err){}
+}
+function salirFS(){
+  try{
+    if(!enFS())return;
+    (document.exitFullscreen&&document.exitFullscreen())||(document.webkitExitFullscreen&&document.webkitExitFullscreen());
+  }catch(err){}
+}
+function noCopiar(e){if(CTRL.vigilando){e.preventDefault();return false;}}
+var _blurT=null;
+function onBlur(){
+  if(!CTRL.vigilando)return;
+  clearTimeout(_blurT);
+  _blurT=setTimeout(function(){if(CTRL.vigilando&&!document.hasFocus())registrarSalida('cambió de ventana');},1300);
+}
+function onFocus(){clearTimeout(_blurT);}
+function onVis(){
+  if(!CTRL.vigilando)return;
+  if(document.hidden)registrarSalida('cambió de pestaña o aplicación');
+  else regresó();
+}
+function onFS(){
+  if(!CTRL.vigilando||!CTRL.fsPedida)return;
+  if(!enFS())registrarSalida('salió de pantalla completa');
+}
+function iniciarControl(){
+  if(!CTRL.activo)return;
+  CTRL.vigilando=true;CTRL.salidas=0;CTRL.fuera=0;CTRL.desde=0;CTRL.bloqueado=false;
+  document.addEventListener('visibilitychange',onVis);
+  window.addEventListener('blur',onBlur);
+  window.addEventListener('focus',onFocus);
+  document.addEventListener('fullscreenchange',onFS);
+  document.addEventListener('webkitfullscreenchange',onFS);
+  document.addEventListener('contextmenu',noCopiar);
+  document.addEventListener('copy',noCopiar);
+  document.addEventListener('cut',noCopiar);
+  document.addEventListener('paste',noCopiar);
+  document.body.classList.add('no-sel');
+}
+function detenerControl(){
+  CTRL.vigilando=false;clearTimeout(_blurT);
+  document.removeEventListener('visibilitychange',onVis);
+  window.removeEventListener('blur',onBlur);
+  window.removeEventListener('focus',onFocus);
+  document.removeEventListener('fullscreenchange',onFS);
+  document.removeEventListener('webkitfullscreenchange',onFS);
+  document.removeEventListener('contextmenu',noCopiar);
+  document.removeEventListener('copy',noCopiar);
+  document.removeEventListener('cut',noCopiar);
+  document.removeEventListener('paste',noCopiar);
+  document.body.classList.remove('no-sel');
+  salirFS();
+}
+function registrarSalida(motivo){
+  if(!CTRL.vigilando||CTRL.desde)return;   // ya contada, sigue fuera
+  CTRL.desde=Date.now();CTRL.salidas++;CTRL.ultMotivo=motivo||'';
+  if(!document.hidden)regresó();
+}
+function regresó(){
+  if(!CTRL.desde)return;
+  CTRL.fuera+=Math.round((Date.now()-CTRL.desde)/1000);
+  CTRL.desde=0;
+  if(CTRL.salidas>=CTRL.max){cerrarPorSalidas();}
+  else{avisoSalida();}
+}
+function avisoSalida(){
+  var o=document.getElementById('ctrl-overlay');if(!o)return;
+  var rest=CTRL.max-CTRL.salidas;
+  document.getElementById('ctrl-txt').innerHTML=
+    'Se detectó que <strong>'+esc(CTRL.ultMotivo||'salió de la prueba')+'</strong>. Esto queda registrado en su resultado.'
+    +'<br><br>Aviso <strong>'+CTRL.salidas+' de '+CTRL.max+'</strong>. '
+    +(rest===1?'Si vuelve a salir, la prueba se cerrará y se enviará como está.'
+             :'Le quedan '+rest+' avisos antes de que la prueba se cierre sola.');
+  o.style.display='flex';
+}
+function continuarTest(){
+  var o=document.getElementById('ctrl-overlay');if(o)o.style.display='none';
+  if(CTRL.activo&&soportaFS()&&CTRL.fsPedida&&!enFS())pedirFS();
+}
+function cerrarPorSalidas(){
+  CTRL.bloqueado=true;
+  var o=document.getElementById('ctrl-overlay');
+  if(o){
+    document.getElementById('ctrl-ttl').textContent='Prueba cerrada';
+    document.getElementById('ctrl-txt').innerHTML='Se alcanzó el límite de '+CTRL.max+' salidas de la pantalla de la prueba. Sus respuestas se enviaron tal como estaban. Informe al docente.';
+    document.getElementById('ctrl-btn').style.display='none';
+    o.style.display='flex';
+  }
+  setTimeout(function(){submitTest(true);},400);
+}
+function integridad(){
+  if(CTRL.desde){CTRL.fuera+=Math.round((Date.now()-CTRL.desde)/1000);CTRL.desde=0;}
+  return {salidas:CTRL.salidas,segFuera:CTRL.fuera,cerrada:CTRL.bloqueado,controlada:CTRL.activo};
+}
+// Pantalla previa: el estudiante acepta el control antes de empezar
+function comenzarConControl(){
+  if(soportaFS())pedirFS();
+  iniciarControl();
+  startTest();
+}
+
 // ══ Clave de sesión: el docente la genera y la proyecta en vivo ═══════════
 var ACCESO_PATH='acceso/actual';
 var CLAVE_LOCAL='picpe_clave_actual',CLAVE_OK='picpe_clave_validada';
@@ -1767,6 +1942,8 @@ function cargarAcceso(cb){
     var v=s.exists()?s.val():null;
     accesoHash=v&&v.hash||null;accesoTs=v&&v.ts||0;
     accesoActivo=!!(v&&v.activo===true&&v.hash);
+    CTRL.activo=!!(v&&v.control===true);
+    CTRL.max=Math.max(1,Math.min(10,Number(v&&v.max)||3));
     cb();
   }).catch(function(){if(done)return;done=true;clearTimeout(to);accesoActivo=false;cb();});
 }
@@ -1784,7 +1961,7 @@ function iniciarPrueba(){
       showScreen('sc-gate');
       if(i)setTimeout(function(){i.focus();},60);
     }else{
-      startTest();
+      trasClave();
     }
   });
 }
@@ -1797,11 +1974,19 @@ async function validarClave(){
   var h=await sha256Hex('PICPE:'+v);
   if(h===accesoHash){
     try{sessionStorage.setItem(CLAVE_OK,h);}catch(err){}
-    startTest();
+    trasClave();
   }else{
     if(e){e.textContent='Clave incorrecta. Verifique la que está proyectada en el salón.';e.style.display='block';}
     i.value='';i.focus();
   }
+}
+function trasClave(){
+  if(CTRL.activo){
+    var n=document.getElementById('prep-max');if(n)n.textContent=CTRL.max;
+    var f=document.getElementById('prep-fs');
+    if(f)f.style.display=soportaFS()?'list-item':'none';
+    showScreen('sc-prep');
+  }else{startTest();}
 }
 function gateKey(ev){if(ev&&ev.key==='Enter'){ev.preventDefault();validarClave();}}
 
@@ -1820,7 +2005,8 @@ function pintarClave(msg){
   var code=claveGuardada();
   if(!accesoActivo){
     b.innerHTML='<div class="note-box" style="margin-bottom:22px">La prueba está <strong>abierta</strong>: cualquiera con el enlace puede presentarla. Genere una clave para que solo entren los estudiantes que están en el salón.</div>'
-      +'<button class="btn btn-red" style="width:100%" onclick="generarClave()">Generar clave de sesión</button>';
+      +'<button class="btn btn-red" style="width:100%" onclick="generarClave()">Generar clave de sesión</button>'
+      +bloqueControl();
     return;
   }
   var cuando=accesoTs?new Date(accesoTs).toLocaleString('es-CO',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
@@ -1833,7 +2019,31 @@ function pintarClave(msg){
     +'<button class="tool-btn" onclick="generarClave()">Generar otra clave</button>'
     +'<button class="tool-btn" style="color:var(--red);border-color:#E7B6B0" onclick="desactivarClave()">Desactivar y dejar abierta</button>'
     +(code?'<button class="btn btn-blue" style="margin-left:auto;font-size:11.5px;padding:9px 18px" onclick="copiarClave()">Copiar clave</button>':'')
-    +'</div><div id="clave-ok" style="display:none;font-size:12.5px;color:var(--green);margin-top:12px">Clave copiada.</div>';
+    +'</div><div id="clave-ok" style="display:none;font-size:12.5px;color:var(--green);margin-top:12px">Clave copiada.</div>'
+    +bloqueControl();
+}
+function guardarControl(on,max){
+  if(!fbReady||!db){alert('Sin conexión con la nube.');return;}
+  CTRL.activo=!!on;CTRL.max=Math.max(1,Math.min(10,Number(max)||3));
+  pintarClave('Guardando…');
+  db.ref(ACCESO_PATH).update({control:CTRL.activo,max:CTRL.max}).then(function(){pintarClave();})
+   .catch(function(e){pintarClave();alert('No se pudo guardar: '+((e&&e.code)||e));});
+}
+function bloqueControl(){
+  var opts=[1,2,3,4,5].map(function(n){return '<option value="'+n+'"'+(CTRL.max===n?' selected':'')+'>'+n+'</option>';}).join('');
+  return '<div style="border-top:1px solid var(--rule);margin-top:24px;padding-top:22px">'
+    +'<div class="dash-title" style="margin-bottom:14px">Control de pantalla</div>'
+    +'<p style="font-size:13.5px;color:var(--muted);line-height:1.65;margin-bottom:16px">'
+    +(CTRL.activo
+      ? 'Activo. La prueba se abre en pantalla completa y cada salida queda registrada en el resultado del estudiante.'
+      : 'Desactivado. El estudiante puede cambiar de pestaña sin que quede registro.')+'</p>'
+    +'<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">'
+    +(CTRL.activo
+      ? '<button class="tool-btn" style="color:var(--red);border-color:#E7B6B0" onclick="guardarControl(false,CTRL.max)">Desactivar control</button>'
+        +'<label class="cap" style="margin-left:auto">Salidas permitidas</label>'
+        +'<select class="sel-input" style="width:72px" onchange="guardarControl(true,this.value)">'+opts+'</select>'
+      : '<button class="btn btn-blue" style="font-size:11.5px;padding:10px 18px" onclick="guardarControl(true,3)">Activar control de pantalla</button>')
+    +'</div></div>';
 }
 async function generarClave(){
   if(!fbReady||!db){alert('Sin conexión con la nube: no se puede publicar la clave.');return;}
@@ -1841,7 +2051,7 @@ async function generarClave(){
   pintarClave('Generando y publicando la clave…');
   var code=codigoAleatorio();
   var h=await sha256Hex('PICPE:'+code);
-  db.ref(ACCESO_PATH).set({hash:h,activo:true,ts:Date.now()}).then(function(){
+  db.ref(ACCESO_PATH).update({hash:h,activo:true,ts:Date.now()}).then(function(){
     try{localStorage.setItem(CLAVE_LOCAL,code);}catch(e){}
     accesoHash=h;accesoActivo=true;accesoTs=Date.now();
     pintarClave();
@@ -1854,7 +2064,7 @@ function desactivarClave(){
   if(!confirm('Al desactivar la clave, cualquiera con el enlace podrá presentar la prueba. ¿Continuar?'))return;
   if(!fbReady||!db)return;
   pintarClave('Desactivando…');
-  db.ref(ACCESO_PATH).set({hash:accesoHash||'',activo:false,ts:Date.now()}).then(function(){
+  db.ref(ACCESO_PATH).update({activo:false,ts:Date.now()}).then(function(){
     accesoActivo=false;try{localStorage.removeItem(CLAVE_LOCAL);}catch(e){}
     pintarClave();
   }).catch(function(e){pintarClave();alert('No se pudo desactivar: '+((e&&e.code)||e));});
@@ -1928,9 +2138,9 @@ function descargar(nombre,contenido,tipo){
 }
 function hoyISO(){return new Date().toISOString().slice(0,10);}
 function csvDe(data){
-  var h=['Pos','Nombre','Codigo','Correo','Periodo','Fecha','Hora','S1','S2','S3','S4','S5','Total','Rango','Bandera'];
+  var h=['Pos','Nombre','Codigo','Correo','Periodo','Fecha','Hora','S1','S2','S3','S4','S5','Total','Rango','Bandera','Salidas de pantalla','Segundos fuera','Cerrada por salidas'];
   var rows=[h].concat(data.map(function(r,i){
-    return [i+1,r.nombre,r.codigo,r.correo,r.periodo||'',r.fecha,r.hora||'',r.s1,r.s2,r.s3,r.s4,r.s5,r.total,r.rango,r.flag?'SI':'No'];}));
+    var g=r.integridad||{};return [i+1,r.nombre,r.codigo,r.correo,r.periodo||'',r.fecha,r.hora||'',r.s1,r.s2,r.s3,r.s4,r.s5,r.total,r.rango,r.flag?'SI':'No',g.controlada?(g.salidas||0):'—',g.controlada?(g.segFuera||0):'—',g.cerrada?'SI':(g.controlada?'No':'—')];}));
   return '﻿'+rows.map(function(row){return row.map(function(v){
     var s;
     if(typeof v==='number')s=String(v).replace('.',',');
@@ -2066,9 +2276,9 @@ function closeDiag(){var m=document.getElementById('diag-modal');if(m)m.style.di
 
 function exportCSV(all){
   var data=all?getData():getFiltered();
-  var h=['Pos','Nombre','Codigo','Correo','Periodo','Fecha','Hora','S1','S2','S3','S4','S5','Total','Rango','Bandera'];
+  var h=['Pos','Nombre','Codigo','Correo','Periodo','Fecha','Hora','S1','S2','S3','S4','S5','Total','Rango','Bandera','Salidas de pantalla','Segundos fuera','Cerrada por salidas'];
   var rows=[h].concat(data.map(function(r,i){
-    return [i+1,r.nombre,r.codigo,r.correo,r.periodo||'',r.fecha,r.hora||'',r.s1,r.s2,r.s3,r.s4,r.s5,r.total,r.rango,r.flag?'SI':'No'];
+    var g=r.integridad||{};return [i+1,r.nombre,r.codigo,r.correo,r.periodo||'',r.fecha,r.hora||'',r.s1,r.s2,r.s3,r.s4,r.s5,r.total,r.rango,r.flag?'SI':'No',g.controlada?(g.salidas||0):'—',g.controlada?(g.segFuera||0):'—',g.cerrada?'SI':(g.controlada?'No':'—')];
   }));
   var csv=rows.map(function(r){
     return r.map(function(v){

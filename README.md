@@ -13,6 +13,16 @@ Publicar el contenido de `firebase-rules.json` en Firebase Console, Realtime Dat
 Los estudiantes solo pueden **crear** su propio registro: no pueden leer, sobrescribir ni borrar.
 La lectura y el borrado exigen la sesion de la cuenta docente.
 
+## Clave de sesion y control de pantalla
+Desde el panel, boton **Clave de sesion**: genera una clave aleatoria de 6 caracteres
+que el docente proyecta en el salon. En la nube solo se guarda su hash SHA-256.
+En el mismo cuadro se activa el **control de pantalla**: la prueba se abre en pantalla
+completa, cada salida (cambio de pestana, de aplicacion o de pantalla completa) queda
+registrada en el resultado, y a la N-esima salida la prueba se cierra y se envia.
+
+Un navegador no puede impedir que se abran otras paginas: esto detecta, avisa y
+registra. Para bloqueo real del equipo se requiere Safe Exam Browser o similar.
+
 ## Cuenta docente
 Si el usuario `docente@picpe-unicesmag.app` no existe en Authentication, la aplicacion lo crea
 al primer ingreso con la contrasena del panel. Si existe con otra contrasena, eliminelo en
