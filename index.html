@@ -445,6 +445,7 @@ select.form-input,.sel-input{appearance:none;border:1px solid var(--border-m);bo
         <button class="btn-ghost" onclick="goHome()" style="margin-bottom:10px">&larr; Cerrar sesi&oacute;n</button>
         <h1 style="font-size:34px;color:var(--navy);line-height:1.15">Panel de resultados</h1>
         <p class="cap" style="margin-top:8px">Uso exclusivo del coordinador &middot; Universidad CESMAG</p>
+        <p style="font-size:12px;color:var(--muted);margin-top:6px">Puede recargar la página (F5) sin volver a escribir la contraseña. La sesión se cierra al cerrar la pestaña o al pulsar Cerrar sesión.</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="tool-btn" style="background:var(--amber-t);color:var(--amber);border-color:#EBCFA6" onclick="diagnosticoFirebase()">Diagnostico Firebase</button>
@@ -454,7 +455,8 @@ select.form-input,.sel-input{appearance:none;border:1px solid var(--border-m);bo
           <option>2027-1</option><option>2027-2</option>
           <option>2028-1</option><option>2028-2</option>
         </select>
-        <button class="tool-btn" style="background:var(--blue-t);color:var(--blue);border-color:#B6D2EA" onclick="forzarSincronizacion()" title="Recargar datos desde Firebase y localStorage">Sincronizar</button>
+        <button class="tool-btn" style="background:var(--blue-t);color:var(--blue);border-color:#B6D2EA" onclick="forzarSincronizacion()" title="Volver a leer los datos de la nube">Sincronizar</button>
+        <span id="last-sync" class="cap" style="align-self:center"></span>
         <button class="btn btn-blue" style="font-size:12.5px;padding:9px 18px" onclick="exportCSV()">Exportar CSV</button>
         <button class="tool-btn" style="color:var(--red);border-color:#E7B6B0" onclick="openGestion()">Gestionar registros</button>
       </div>
@@ -872,7 +874,7 @@ function showScreen(id){
   document.getElementById(id).classList.add('active');
   window.scrollTo(0,0);
 }
-function goHome(){clearTimerInterval();testActive=false;try{if(fbAuth&&fbAuth.currentUser)fbAuth.signOut();}catch(e){}authState='none';showBanner(null);showScreen('sc-home');}
+function goHome(){clearTimerInterval();testActive=false;marcarPanel(false);try{if(fbAuth&&fbAuth.currentUser)fbAuth.signOut();}catch(e){}authState='none';showBanner(null);showScreen('sc-home');}
 function confirmHome(){
   if(testActive&&document.getElementById('sc-test').classList.contains('active')&&step>0){
     if(!confirm('Si vuelve al inicio perderá las respuestas de esta prueba. ¿Desea salir?'))return;
@@ -914,6 +916,7 @@ async function doLogin(){
     if(hash===PWD_HASH){
       authState='none';
       await ensureTeacherAuth(pi.value);
+      marcarPanel(authState==='ok');
       showScreen('sc-results');
       renderResults();
     }else{
@@ -1191,6 +1194,8 @@ function renderResults(){
     if(activeTab==='indiv')renderIndividual();else if(activeTab==='table')renderTable();else renderDashboard();
     renderStats();
     updateFbStatus();
+    var ls=document.getElementById('last-sync');
+    if(ls)ls.textContent=(cloudState==='ok'?'Actualizado ':'Sin nube desde ')+new Date().toLocaleTimeString('es-CO',{hour:'2-digit',minute:'2-digit'});
     if(authState==='fail'){
       showBanner(authMsg()+' Mientras tanto se muestran solo los registros de este dispositivo.');
     }else if(fbPermError){
@@ -1703,6 +1708,10 @@ function showCopyOk(){var c=document.getElementById('copy-ok');if(c)c.style.disp
 
 // ══ Sesión docente en Firebase ════════════════════════════════════════════
 var authErr='',authDetail='';
+// La sesion del panel sobrevive a recargar (F5), no a cerrar la pestaña
+var PK='picpe_panel_v1';
+function marcarPanel(on){try{on?sessionStorage.setItem(PK,'1'):sessionStorage.removeItem(PK);}catch(e){}}
+function panelMarcado(){try{return sessionStorage.getItem(PK)==='1';}catch(e){return false;}}
 var _authSettled=false;
 function waitAuth(){
   return new Promise(function(res){
@@ -1933,6 +1942,24 @@ function forzarSincronizacion() {
 
 
 
+// ── Al recargar la pagina, retomar el panel si la pestaña ya tenia sesion ──
+(function retomarPanel(){
+  if(!panelMarcado())return;
+  if(!fbReady||!fbAuth){marcarPanel(false);return;}
+  var hecho=false;
+  function fin(u){
+    if(hecho)return;hecho=true;_authSettled=true;
+    if(u&&u.email===TEACHER_EMAIL){
+      authState='ok';showScreen('sc-results');renderResults();
+    }else{
+      marcarPanel(false);
+    }
+  }
+  try{
+    var un=fbAuth.onAuthStateChanged(function(u){try{un&&un();}catch(e){}fin(u);});
+  }catch(e){fin(null);}
+  setTimeout(function(){fin(fbAuth&&fbAuth.currentUser);},7000);
+})();
 </script>
 </body>
 </html>
