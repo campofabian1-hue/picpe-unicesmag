@@ -1110,6 +1110,19 @@ function submitTest(auto){
 }
 
 // ── RESULTS ────────────────────────────────────────────────────────────────
+// Lectura cruda de localStorage, sin filtrar: ningun registro se pierde
+function rawLocal(){try{var a=JSON.parse(localStorage.getItem(SK)||'[]');return Array.isArray(a)?a:[];}catch(e){return [];}}
+// Guarda la fusion conservando los registros locales que no se pudieron leer
+function guardarMerge(merged){
+  var vistos={};merged.forEach(function(r){if(r&&r.id)vistos[r.id]=1;});
+  var sueltos=rawLocal().filter(function(r){return !r||!r.id||!vistos[r.id];});
+  if(sueltos.length)console.warn('Registros locales ilegibles conservados:',sueltos.length);
+  try{localStorage.setItem(SK,JSON.stringify(merged.concat(sueltos)));}catch(e){}
+}
+function ilegibles(){
+  var v={};getData().forEach(function(r){v[r.id]=1;});
+  return rawLocal().filter(function(r){return !r||!r.id||!v[r.id];}).length;
+}
 function getData(){
   // Primary: localStorage (fast, synchronous)
   try{ return JSON.parse(localStorage.getItem(SK)||'[]').map(normRec).filter(function(r){return r;}); }catch(e){ return []; }
@@ -1135,7 +1148,7 @@ function getDataMerged(callback) {
     var localOnly = local.filter(function(r){ return r && r.id && !fbIds[r.id]; });
     var merged = fbData.concat(localOnly);
     // Actualizar localStorage con datos completos mergeados
-    try { localStorage.setItem(SK, JSON.stringify(merged)); } catch(e){}
+    guardarMerge(merged);
     cachedData = merged;cloudCount = merged.length;
     callback(merged);
   });
@@ -1174,7 +1187,7 @@ function renderResults(){
   // Merge Firebase + local, luego renderizar
   getDataMerged(function(merged) {
     // Update localStorage with full merged dataset
-    try { localStorage.setItem(SK, JSON.stringify(merged)); } catch(e){}
+    guardarMerge(merged);
     if(activeTab==='indiv')renderIndividual();else if(activeTab==='table')renderTable();else renderDashboard();
     renderStats();
     updateFbStatus();
@@ -1753,7 +1766,7 @@ function csvDe(data){
 }
 // Respaldo completo: JSON con las respuestas y CSV con los puntajes
 function descargarRespaldo(data,etiqueta){
-  data=data||getData();
+  data=data||rawLocal();
   var t=hoyISO()+(etiqueta?'_'+etiqueta:'');
   descargar('PICPE_respaldo_'+t+'.json',JSON.stringify({generado:new Date().toISOString(),registros:data.length,datos:data},null,1),'application/json');
   setTimeout(function(){descargar('PICPE_respaldo_'+t+'.csv',csvDe(data),'text/csv;charset=utf-8;');},400);
@@ -1803,11 +1816,11 @@ function gestAll(v){
 }
 // Borra en la nube y en el dispositivo, con respaldo previo obligatorio
 function borrarRegistros(ids,etiqueta){
-  var all=getData();
+  var all=rawLocal();
   var sel=all.filter(function(r){return ids.indexOf(r.id)>-1;});
   if(!sel.length)return;
   descargarRespaldo(sel,etiqueta);
-  var resto=all.filter(function(r){return ids.indexOf(r.id)===-1;});
+  var resto=all.filter(function(r){return !r||!r.id||ids.indexOf(r.id)===-1;});
   try{localStorage.setItem(SK,JSON.stringify(resto));}catch(e){}
   cachedData=resto;
   var fin=function(msgNube){
@@ -1857,6 +1870,7 @@ function diagnosticoFirebase(){
     +diagRow('Sesión en Firebase',authState==='ok'?'Activa':(authState==='fail'?'No iniciada':'Sin iniciar'),authState==='ok')
     +(authDetail?diagRow('Código de error',esc(authDetail),false):'')
     +diagRow('Registros en este dispositivo',local.length,null)
+    +(ilegibles()?diagRow('Registros locales ilegibles (conservados)',ilegibles(),false):'')
     +(ult?diagRow('Último registro local',esc(ult.nombre)+' &middot; '+esc(ult.fecha||'sin fecha'),null):'')
     +'</tbody></table>';
   b.innerHTML=base+'<p style="font-size:13.5px;color:var(--muted)">Probando lectura de la nube…</p>';
