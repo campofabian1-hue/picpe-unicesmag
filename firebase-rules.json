@@ -6,6 +6,10 @@
         ".write": "(!data.exists() && newData.exists()) || (auth != null && auth.token.email === 'docente@picpe-unicesmag.app')",
         ".validate": "newData.hasChildren(['id','nombre']) && newData.child('id').val() === $id && newData.child('nombre').isString() && newData.child('nombre').val().length <= 120"
       }
+    },
+    "acceso": {
+      ".read": true,
+      ".write": "auth != null && auth.token.email === 'docente@picpe-unicesmag.app'"
     }
   }
 }

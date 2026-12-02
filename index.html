@@ -219,6 +219,12 @@ select.form-input,.sel-input{appearance:none;border:1px solid var(--border-m);bo
 .note-box{background:var(--panel);border:1px solid var(--rule);border-left:3px solid var(--navy);border-radius:0 var(--r) var(--r) 0;padding:18px 22px;font-size:14.5px;color:var(--text);line-height:1.7}
 .eyebrow{font-size:10.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--red);margin-bottom:12px}
 
+/* ─── Clave de sesion ──────────────────────────────────── */
+.gate-in{text-align:center;font-family:var(--serif);font-size:30px;font-weight:600;letter-spacing:.3em;text-transform:uppercase;padding:16px 12px 16px 22px}
+.clave-box{background:var(--navy);border-radius:var(--r);padding:30px 24px;text-align:center;margin-bottom:22px;border-bottom:2px solid var(--red)}
+.clave-code{font-family:var(--serif);font-size:56px;font-weight:600;color:#fff;letter-spacing:.14em;line-height:1.1;margin-top:10px;user-select:all}
+@media(max-width:640px){.clave-code{font-size:40px}.gate-in{font-size:24px;letter-spacing:.22em}}
+
 /* ─── Panel: graficas y gestion ────────────────────────── */
 .g5{display:grid;grid-template-columns:repeat(5,1fr);gap:0;border:1px solid var(--rule);border-radius:var(--r);background:#fff;overflow:hidden}
 .g5>*{box-shadow:inset -1px 0 0 var(--rule)}.g5>*:last-child{box-shadow:none}
@@ -388,13 +394,31 @@ select.form-input,.sel-input{appearance:none;border:1px solid var(--border-m);bo
       </div>
     </section>
     <div class="cta">
-      <button class="btn btn-red btn-lg" onclick="startTest()">Iniciar la prueba</button>
-      <p class="cta-note">El cron&oacute;metro de 90 minutos comienza al pasar de los datos de identificaci&oacute;n a la Secci&oacute;n 1.</p>
+      <button class="btn btn-red btn-lg" id="btn-iniciar" onclick="iniciarPrueba()">Iniciar la prueba</button>
+      <p class="cta-note">Si el docente activ&oacute; una clave de sesi&oacute;n, se le pedir&aacute; antes de los datos de identificaci&oacute;n.<br>El cron&oacute;metro de 90 minutos comienza al pasar de los datos de identificaci&oacute;n a la Secci&oacute;n 1.</p>
     </div>
     <footer class="foot">
       <div>Coordinaci&oacute;n de Pr&aacute;ctica Empresarial Externa</div>
       <div><strong>Mg. Fabi&aacute;n Alexander Campo Insuasty</strong> &middot; facampo@unicesmag.edu.co</div>
     </footer>
+  </div>
+</div>
+<div id="sc-gate" class="screen">
+  <div class="login-wrap">
+    <div class="login-card">
+      <div style="margin-bottom:30px">
+        <div class="eyebrow">Universidad CESMAG</div>
+        <h2 style="font-size:28px;color:var(--navy);margin-bottom:7px">Clave de la sesi&oacute;n</h2>
+        <p style="font-size:14px;color:var(--muted);line-height:1.6">Escriba la clave que el docente proyect&oacute; en el sal&oacute;n. Se pide una sola vez.</p>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="gate-input">Clave</label>
+        <input id="gate-input" class="form-input gate-in" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="A1B2C3" onkeydown="gateKey(event)"/>
+        <div id="gate-err" style="color:var(--red);font-size:12.5px;margin-top:8px;display:none"></div>
+      </div>
+      <button class="btn btn-red" style="width:100%;margin-top:4px" onclick="validarClave()">Continuar</button>
+      <button class="btn-ghost" style="width:100%;margin-top:18px;text-align:center" onclick="goHome()">Volver al inicio</button>
+    </div>
   </div>
 </div>
 <div id="sc-test" class="screen">
@@ -448,6 +472,7 @@ select.form-input,.sel-input{appearance:none;border:1px solid var(--border-m);bo
         <p style="font-size:12px;color:var(--muted);margin-top:6px">Puede recargar la página (F5) sin volver a escribir la contraseña. La sesión se cierra al cerrar la pestaña o al pulsar Cerrar sesión.</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="tool-btn" style="background:var(--navy);color:#fff;border-color:var(--navy)" onclick="abrirClave()">Clave de sesi&oacute;n</button>
         <button class="tool-btn" style="background:var(--amber-t);color:var(--amber);border-color:#EBCFA6" onclick="diagnosticoFirebase()">Diagnostico Firebase</button>
         <select id="periodo-filter" class="sel-input" onchange="renderResults()">
           <option value="">Todos los periodos</option>
@@ -509,6 +534,16 @@ select.form-input,.sel-input{appearance:none;border:1px solid var(--border-m);bo
       <button id="gest-del" class="btn btn-red" style="margin-left:auto;font-size:11.5px;padding:11px 20px" onclick="gestDelete()" disabled>Eliminar seleccionados (0)</button>
     </div>
     <p style="padding:0 26px 20px;font-size:12.5px;color:var(--muted);line-height:1.6">Antes de cualquier borrado se descarga automáticamente un respaldo en JSON y CSV. El borrado alcanza la nube y este dispositivo, y no se puede deshacer.</p>
+  </div>
+</div>
+<div id="clave-modal" style="display:none" class="modal-overlay" onclick="if(event.target===this)cerrarClave()">
+  <div class="modal-box" style="max-width:560px">
+    <div class="modal-hdr">
+      <div><div style="font-size:10px;letter-spacing:.14em;text-transform:uppercase;opacity:.65">Panel docente</div>
+      <div style="font-family:var(--serif);font-size:21px;margin-top:3px">Clave de sesi&oacute;n</div></div>
+      <button class="topbar-btn" onclick="cerrarClave()">Cerrar</button>
+    </div>
+    <div id="clave-body" class="modal-body"></div>
   </div>
 </div>
 <div id="diag-modal" style="display:none" class="modal-overlay" onclick="if(event.target===this)closeDiag()">
@@ -1705,6 +1740,135 @@ function fallbackCopy(el){
 }
 
 function showCopyOk(){var c=document.getElementById('copy-ok');if(c)c.style.display='block';}
+
+// ══ Clave de sesión: el docente la genera y la proyecta en vivo ═══════════
+var ACCESO_PATH='acceso/actual';
+var CLAVE_LOCAL='picpe_clave_actual',CLAVE_OK='picpe_clave_validada';
+var accesoHash=null,accesoActivo=false,accesoTs=0;
+var ALFA='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+function codigoAleatorio(){
+  var out='',buf=new Uint32Array(6);
+  crypto.getRandomValues(buf);
+  for(var i=0;i<6;i++)out+=ALFA[buf[i]%ALFA.length];
+  return out;
+}
+async function sha256Hex(s){
+  var b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));
+  return [].slice.call(new Uint8Array(b)).map(function(x){return x.toString(16).padStart(2,'0');}).join('');
+}
+// Lee el estado de la clave. Si la nube no responde, la prueba queda abierta
+// para no dejar a un grupo entero sin poder presentarla.
+function cargarAcceso(cb){
+  if(!fbReady||!db){accesoActivo=false;cb();return;}
+  var done=false;
+  var to=setTimeout(function(){if(!done){done=true;accesoActivo=false;cb();}},6000);
+  db.ref(ACCESO_PATH).get().then(function(s){
+    if(done)return;done=true;clearTimeout(to);
+    var v=s.exists()?s.val():null;
+    accesoHash=v&&v.hash||null;accesoTs=v&&v.ts||0;
+    accesoActivo=!!(v&&v.activo===true&&v.hash);
+    cb();
+  }).catch(function(){if(done)return;done=true;clearTimeout(to);accesoActivo=false;cb();});
+}
+function yaValidada(){
+  try{return accesoHash&&sessionStorage.getItem(CLAVE_OK)===accesoHash;}catch(e){return false;}
+}
+function iniciarPrueba(){
+  var b=document.getElementById('btn-iniciar');
+  if(b){b.disabled=true;b.textContent='Verificando…';}
+  cargarAcceso(function(){
+    if(b){b.disabled=false;b.textContent='Iniciar la prueba';}
+    if(accesoActivo&&!yaValidada()){
+      var e=document.getElementById('gate-err');if(e)e.style.display='none';
+      var i=document.getElementById('gate-input');if(i)i.value='';
+      showScreen('sc-gate');
+      if(i)setTimeout(function(){i.focus();},60);
+    }else{
+      startTest();
+    }
+  });
+}
+async function validarClave(){
+  var i=document.getElementById('gate-input'),e=document.getElementById('gate-err');
+  if(!i)return;
+  var v=(i.value||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(!v){if(e){e.textContent='Escriba la clave que indicó el docente.';e.style.display='block';}return;}
+  if(!(window.crypto&&crypto.subtle)){if(e){e.textContent='Abra esta página por https:// para continuar.';e.style.display='block';}return;}
+  var h=await sha256Hex('PICPE:'+v);
+  if(h===accesoHash){
+    try{sessionStorage.setItem(CLAVE_OK,h);}catch(err){}
+    startTest();
+  }else{
+    if(e){e.textContent='Clave incorrecta. Verifique la que está proyectada en el salón.';e.style.display='block';}
+    i.value='';i.focus();
+  }
+}
+function gateKey(ev){if(ev&&ev.key==='Enter'){ev.preventDefault();validarClave();}}
+
+// ── Lado del docente ──────────────────────────────────────────────────────
+function abrirClave(){
+  var m=document.getElementById('clave-modal');if(!m)return;
+  m.style.display='flex';
+  pintarClave('Consultando el estado de la clave…');
+  cargarAcceso(function(){pintarClave();});
+}
+function cerrarClave(){var m=document.getElementById('clave-modal');if(m)m.style.display='none';}
+function claveGuardada(){try{return localStorage.getItem(CLAVE_LOCAL)||'';}catch(e){return '';}}
+function pintarClave(msg){
+  var b=document.getElementById('clave-body');if(!b)return;
+  if(msg){b.innerHTML='<p style="color:var(--muted);font-size:14px">'+esc(msg)+'</p>';return;}
+  var code=claveGuardada();
+  if(!accesoActivo){
+    b.innerHTML='<div class="note-box" style="margin-bottom:22px">La prueba está <strong>abierta</strong>: cualquiera con el enlace puede presentarla. Genere una clave para que solo entren los estudiantes que están en el salón.</div>'
+      +'<button class="btn btn-red" style="width:100%" onclick="generarClave()">Generar clave de sesión</button>';
+    return;
+  }
+  var cuando=accesoTs?new Date(accesoTs).toLocaleString('es-CO',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+  b.innerHTML=(code
+      ? '<div class="clave-box"><div class="cap" style="color:rgba(255,255,255,.6)">Clave de la sesión</div><div class="clave-code">'+esc(code)+'</div></div>'
+      : '<div class="note-box" style="border-left-color:var(--red);margin-bottom:22px">Hay una clave activa, pero fue generada desde otro equipo o navegador y no se puede mostrar aquí. Genere una nueva para proyectarla.</div>')
+    +'<p style="font-size:13.5px;color:var(--muted);line-height:1.65;margin-bottom:20px">Proyecte esta clave en el salón. Cada estudiante la escribe una sola vez, antes de los datos de identificación.'
+    +(cuando?' <br>Activa desde el '+esc(cuando)+'.':'')+'</p>'
+    +'<div style="display:flex;gap:10px;flex-wrap:wrap">'
+    +'<button class="tool-btn" onclick="generarClave()">Generar otra clave</button>'
+    +'<button class="tool-btn" style="color:var(--red);border-color:#E7B6B0" onclick="desactivarClave()">Desactivar y dejar abierta</button>'
+    +(code?'<button class="btn btn-blue" style="margin-left:auto;font-size:11.5px;padding:9px 18px" onclick="copiarClave()">Copiar clave</button>':'')
+    +'</div><div id="clave-ok" style="display:none;font-size:12.5px;color:var(--green);margin-top:12px">Clave copiada.</div>';
+}
+async function generarClave(){
+  if(!fbReady||!db){alert('Sin conexión con la nube: no se puede publicar la clave.');return;}
+  if(!(window.crypto&&crypto.subtle)){alert('Abra esta página por https:// para generar la clave.');return;}
+  pintarClave('Generando y publicando la clave…');
+  var code=codigoAleatorio();
+  var h=await sha256Hex('PICPE:'+code);
+  db.ref(ACCESO_PATH).set({hash:h,activo:true,ts:Date.now()}).then(function(){
+    try{localStorage.setItem(CLAVE_LOCAL,code);}catch(e){}
+    accesoHash=h;accesoActivo=true;accesoTs=Date.now();
+    pintarClave();
+  }).catch(function(e){
+    pintarClave();
+    alert('No se pudo publicar la clave: '+((e&&e.code)||e)+'\nRevise que la sesión docente esté activa.');
+  });
+}
+function desactivarClave(){
+  if(!confirm('Al desactivar la clave, cualquiera con el enlace podrá presentar la prueba. ¿Continuar?'))return;
+  if(!fbReady||!db)return;
+  pintarClave('Desactivando…');
+  db.ref(ACCESO_PATH).set({hash:accesoHash||'',activo:false,ts:Date.now()}).then(function(){
+    accesoActivo=false;try{localStorage.removeItem(CLAVE_LOCAL);}catch(e){}
+    pintarClave();
+  }).catch(function(e){pintarClave();alert('No se pudo desactivar: '+((e&&e.code)||e));});
+}
+function copiarClave(){
+  var c=claveGuardada();if(!c)return;
+  var ok=document.getElementById('clave-ok');
+  try{navigator.clipboard.writeText(c).then(function(){if(ok)ok.style.display='block';});}
+  catch(e){
+    var ta=document.createElement('textarea');ta.value=c;document.body.appendChild(ta);ta.select();
+    try{document.execCommand('copy');if(ok)ok.style.display='block';}catch(e2){}
+    document.body.removeChild(ta);
+  }
+}
 
 // ══ Sesión docente en Firebase ════════════════════════════════════════════
 var authErr='',authDetail='';
